@@ -3,364 +3,205 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestion de Inventario — Rincon Arboledas</title>
+    <title>Inventario — Rincon Arboledas</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+    <link rel="stylesheet" th:href="@{/css/base.css}">
     <link rel="stylesheet" th:href="@{/css/styleInventario.css}">
 </head>
 <body>
 
-<header>
-    <div class="hero-section">
-        <div class="hero-overlay"></div>
-        <div class="hero-content">
-            <div class="hero-left">
-                <span class="hero-badge"><i class="bi bi-box-seam-fill"></i> Gestion de Inventario</span>
-                <h1 class="hero-title">Inventario <em>&amp; Recetas</em></h1>
-                <p class="hero-subtitle">Control de insumos, recetas y movimientos de stock</p>
-            </div>
-            <div class="hero-right">
-                <div class="hero-logo-wrap"><img th:src="@{/img/arboledasLogo.jpg}" alt="Logo"></div>
-                <p class="hero-negocio">Rincon Arboledas</p>
-            </div>
+<header class="inv-hero">
+    <div class="inv-hero__inner">
+        <a href="/admin/inicio" class="inv-hero__volver"><i class="bi bi-arrow-left" aria-hidden="true"></i> Inicio</a>
+        <div class="inv-hero__titulo">
+            <h1>Inventario <em>&amp; recetas</em></h1>
+            <p id="heroResumen" class="inv-hero__resumen">Revisando existencias…</p>
         </div>
+        <img class="inv-hero__logo" th:src="@{/img/arboledasLogo.jpg}" alt="Rincon Arboledas">
     </div>
 </header>
 
-<main class="page-main">
+<main class="inv-main">
 
-    <div class="panel-card mb-3">
-        <div class="panel-card-body" style="padding:10px 14px;">
-            <div class="inv-tabs">
-                <button class="inv-tab activo" data-tab="insumos"><i class="bi bi-box-seam-fill"></i> Insumos</button>
-                <button class="inv-tab" data-tab="recetas"><i class="bi bi-journal-richtext"></i> Recetas</button>
-                <button class="inv-tab" data-tab="log"><i class="bi bi-clock-history"></i> Movimientos</button>
-            </div>
-        </div>
-    </div>
+    <nav class="rincon-pestanas" role="tablist" aria-label="Secciones de inventario">
+        <button class="rincon-pestana active" role="tab" id="pest-insumos" aria-controls="tab-insumos" aria-selected="true" data-tab="insumos">
+            <i class="bi bi-box-seam" aria-hidden="true"></i> Insumos
+            <span class="rincon-pestana__num" id="numInsumos"></span>
+            <span class="pestana-alerta" id="numPorSurtir" title="Por surtir" hidden></span>
+        </button>
+        <button class="rincon-pestana" role="tab" id="pest-recetas" aria-controls="tab-recetas" aria-selected="false" data-tab="recetas">
+            <i class="bi bi-journal-text" aria-hidden="true"></i> Recetas
+            <span class="rincon-pestana__num" id="numRecetas"></span>
+        </button>
+        <button class="rincon-pestana" role="tab" id="pest-log" aria-controls="tab-log" aria-selected="false" data-tab="log">
+            <i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos
+        </button>
+    </nav>
 
-    <!-- TAB 1: INSUMOS -->
-    <div id="tab-insumos" class="tab-pane-inv">
+    <!-- ══ INSUMOS ═══════════════════════════════════════════════ -->
+    <section id="tab-insumos" class="inv-panel" role="tabpanel" aria-labelledby="pest-insumos">
 
-        <div class="panel-card">
-            <div class="panel-card-header">
-                <div class="panel-card-title">
-                    <span class="icon-badge"><i class="bi bi-tags-fill"></i></span>
-                    Categorias de Insumo
+        <div class="inv-card">
+            <div class="inv-card__head">
+                <div>
+                    <h2 class="inv-card__titulo">Existencias</h2>
+                    <p class="inv-card__sub">La marca en cada barra es el mínimo: al llegar ahí, toca surtir.</p>
                 </div>
-            </div>
-            <div class="panel-card-body" style="padding-bottom:0;">
-                <div class="table-wrap">
-                    <table class="table table-hover align-middle">
-                        <thead><tr>
-                            <th style="width:50px;">ID</th>
-                            <th>Nombre</th>
-                            <th>Descripcion</th>
-                        </tr></thead>
-                        <tbody id="bodyCategorias">
-                            <tr><td colspan="3" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando...</p></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="panel-card-footer">
-                <button class="btn-accion btn-ins btn-sm-inv" id="btnNuevaCategoria">
-                    <i class="bi bi-plus-circle-fill"></i> Nueva categoria
+                <button class="btn-inv btn-inv--primario" id="btnNuevoInsumo">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo insumo
                 </button>
             </div>
-        </div>
 
-        <div class="panel-card">
-            <div class="panel-card-header">
-                <div class="panel-card-title">
-                    <span class="icon-badge"><i class="bi bi-rulers"></i></span>
-                    Unidades de Medida
+            <div class="inv-toolbar">
+                <label class="inv-buscar">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" id="buscarInsumo" placeholder="Buscar insumo" aria-label="Buscar insumo" autocomplete="off">
+                </label>
+                <div class="inv-chips" id="chipsEstado" role="group" aria-label="Filtrar por existencia">
+                    <button class="chip" data-estado="todos" aria-pressed="true">Todos</button>
+                    <button class="chip chip--surtir" data-estado="surtir" aria-pressed="false">Por surtir <b id="cntSurtir">0</b></button>
+                    <button class="chip chip--bajo" data-estado="bajo" aria-pressed="false">Cerca del mínimo <b id="cntBajo">0</b></button>
                 </div>
+                <div class="inv-chips" id="chipsCategoria" role="group" aria-label="Filtrar por categoría"></div>
             </div>
-            <div class="panel-card-body" style="padding-bottom:0;">
-                <div class="table-wrap">
-                    <table class="table table-hover align-middle">
-                        <thead><tr>
-                            <th style="width:50px;">ID</th>
-                            <th>Nombre</th>
-                            <th style="width:90px;">Abrev.</th>
-                        </tr></thead>
-                        <tbody id="bodyUnidades">
-                            <tr><td colspan="3" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando...</p></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="panel-card-footer">
-                <button class="btn-accion btn-ins btn-sm-inv" id="btnNuevaUnidad">
-                    <i class="bi bi-plus-circle-fill"></i> Nueva unidad
-                </button>
+
+            <div class="inv-tabla-wrap">
+                <table class="inv-tabla inv-tabla--insumos">
+                    <thead><tr>
+                        <th scope="col">Insumo</th>
+                        <th scope="col">Existencia</th>
+                        <th scope="col" class="col-min">Mínimo</th>
+                        <th scope="col" class="col-acc"><span class="visually-hidden">Acciones</span></th>
+                    </tr></thead>
+                    <tbody id="bodyInsumos"></tbody>
+                </table>
             </div>
         </div>
 
-        <div class="panel-card">
-            <div class="panel-card-header">
-                <div class="panel-card-title">
-                    <span class="icon-badge"><i class="bi bi-archive-fill"></i></span>
-                    Stock de Insumos
-                </div>
-                <button class="btn-accion btn-ins" id="btnNuevoInsumo">
-                    <i class="bi bi-plus-circle-fill"></i> Nuevo insumo
-                </button>
-            </div>
-            <div class="panel-card-body" style="padding-bottom:0;">
-                <div class="table-wrap">
-                    <table class="table table-hover align-middle">
-                        <thead><tr>
-                            <th style="width:44px;"></th>
-                            <th style="width:50px;">ID</th>
-                            <th>Nombre</th>
-                            <th>Categoria</th>
-                            <th>Stock actual</th>
-                            <th>Stock minimo</th>
-                            <th>Unidad</th>
-                            <th style="width:90px;">Estado</th>
-                        </tr></thead>
-                        <tbody id="bodyInsumos">
-                            <tr><td colspan="8" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando insumos...</p></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="acciones-panel" id="accionesPanelInsumos">
-                <div class="acciones-inner">
-                    <div class="seleccion-info">
-                        <i class="bi bi-check-circle-fill text-cafe"></i>
-                        Seleccionado: <strong id="infoSeleccionInsumo">—</strong>
+        <details class="inv-card inv-plegable" id="panelDesactivados" hidden>
+            <summary>
+                <i class="bi bi-archive" aria-hidden="true"></i>
+                Insumos desactivados <span class="rincon-pestana__num" id="numDesactivados"></span>
+                <i class="bi bi-chevron-down inv-plegable__flecha" aria-hidden="true"></i>
+            </summary>
+            <p class="inv-card__sub px-1">No cuentan en el inventario. Al reactivarlos vuelven con su historial.</p>
+            <ul class="inv-lista-simple" id="bodyDesactivados"></ul>
+        </details>
+
+        <details class="inv-card inv-plegable">
+            <summary>
+                <i class="bi bi-sliders2" aria-hidden="true"></i>
+                Categorías y unidades
+                <i class="bi bi-chevron-down inv-plegable__flecha" aria-hidden="true"></i>
+            </summary>
+            <div class="inv-catalogos">
+                <div>
+                    <div class="inv-catalogos__head">
+                        <h3>Categorías</h3>
+                        <button class="btn-inv btn-inv--suave btn-inv--sm" id="btnNuevaCategoria"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva</button>
                     </div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <button id="btnEntradaStock" class="btn-accion btn-stock btn-sm-inv">
-                            <i class="bi bi-arrow-down-circle-fill"></i> Entrada de stock
-                        </button>
-                        <button id="btnSalidaStock" class="btn-accion btn-del btn-sm-inv">
-                            <i class="bi bi-arrow-up-circle-fill"></i> Salida de stock
-                        </button>
-                        <button id="btnEditarInsumo" class="btn-accion btn-edit btn-sm-inv">
-                            <i class="bi bi-pencil-fill"></i> Editar
-                        </button>
-                        <button id="btnDesactivarInsumo" class="btn-accion btn-del btn-sm-inv">
-                            <i class="bi bi-trash3-fill"></i> Desactivar
-                        </button>
+                    <ul class="inv-lista-simple" id="bodyCategorias"></ul>
+                </div>
+                <div>
+                    <div class="inv-catalogos__head">
+                        <h3>Unidades</h3>
+                        <button class="btn-inv btn-inv--suave btn-inv--sm" id="btnNuevaUnidad"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva</button>
                     </div>
+                    <ul class="inv-lista-simple" id="bodyUnidades"></ul>
                 </div>
             </div>
-            <div style="height:20px;"></div>
-        </div>
+        </details>
+    </section>
 
-        <!-- Insumos Desactivados — DENTRO del tab-insumos -->
-        <div class="panel-card" id="panelDesactivados" style="display:none;">
-            <div class="panel-card-header">
-                <div class="panel-card-title">
-                    <span class="icon-badge" style="background:linear-gradient(135deg,#6B7280,#374151);">
-                        <i class="bi bi-archive"></i>
-                    </span>
-                    Insumos Desactivados
+    <!-- ══ RECETAS ═══════════════════════════════════════════════ -->
+    <section id="tab-recetas" class="inv-panel" role="tabpanel" aria-labelledby="pest-recetas" hidden>
+
+        <div class="inv-card">
+            <div class="inv-card__head">
+                <div>
+                    <h2 class="inv-card__titulo">Recetas</h2>
+                    <p class="inv-card__sub">Lo que se descuenta del inventario cada vez que se cobra uno.</p>
+                </div>
+                <div class="inv-segmento" role="group" aria-label="Recetas de">
+                    <button class="inv-segmento__op activo" data-modo="productos" aria-pressed="true"><i class="bi bi-cup-hot" aria-hidden="true"></i> Productos</button>
+                    <button class="inv-segmento__op" data-modo="extras" aria-pressed="false"><i class="bi bi-stars" aria-hidden="true"></i> Extras</button>
                 </div>
             </div>
-            <div class="panel-card-body" style="padding-bottom:0;">
-                <div class="alert alert-warning py-2 small mb-3" style="border-radius:10px;">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    Estos insumos estan desactivados y no afectan al inventario activo. Puedes reactivarlos; su historial se conserva.
-                </div>
-                <div class="table-wrap">
-                    <table class="table table-hover align-middle">
-                        <thead>
-                            <tr>
-                                <th style="width:50px;">ID</th>
-                                <th>Nombre</th>
-                                <th>Categoria</th>
-                                <th>Ultimo stock</th>
-                                <th>Unidad</th>
-                                <th style="width:200px;">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="bodyDesactivados">
-                            <tr><td colspan="6" class="tabla-empty">
-                                <i class="bi bi-inbox"></i>
-                                <p>Sin insumos desactivados</p>
-                            </td></tr>
-                        </tbody>
-                    </table>
-                </div>
+
+            <div class="avance" id="avanceRecetas">
+                <div class="avance__texto"><b id="avanceNum">0 de 0</b> <span id="avanceLabel">productos con receta</span></div>
+                <div class="avance__barra"><span id="avanceRelleno"></span></div>
             </div>
-            <div style="height:20px;"></div>
-        </div>
 
-    </div><!-- fin tab-insumos -->
-
-    <!-- TAB 2: RECETAS -->
-    <div id="tab-recetas" class="tab-pane-inv" style="display:none;">
-
-        <div class="panel-card mb-3">
-            <div class="panel-card-body" style="padding:10px 14px;">
-                <div class="inv-tabs">
-                    <button class="inv-sub-tab activo" data-subtab="productos">
-                        <i class="bi bi-cup-hot-fill"></i> Productos
-                    </button>
-                    <button class="inv-sub-tab" data-subtab="extras">
-                        <i class="bi bi-stars"></i> Extras
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div id="subtab-productos">
-            <div class="panel-card">
-                <div class="panel-card-header">
-                    <div class="panel-card-title">
-                        <span class="icon-badge"><i class="bi bi-journal-richtext"></i></span>
-                        Recetas por Producto
+            <div class="recetas-grid">
+                <div class="recetas-lista">
+                    <div class="inv-toolbar inv-toolbar--compacta">
+                        <label class="inv-buscar">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                            <input type="search" id="buscarReceta" placeholder="Buscar producto" aria-label="Buscar" autocomplete="off">
+                        </label>
+                        <button class="chip" id="chipSinReceta" aria-pressed="false">Sin receta</button>
                     </div>
+                    <ul class="lista-items" id="listaRecetas" aria-label="Elige uno para ver su receta"></ul>
                 </div>
-                <div class="panel-card-body">
-                    <p class="text-muted small mb-3">Selecciona un producto para ver o editar sus insumos requeridos.</p>
-                    <div class="receta-layout">
-                        <div class="receta-lista">
-                            <div class="table-wrap">
-                                <table class="table table-hover align-middle" style="table-layout:auto;width:100%;">
-                                    <thead><tr>
-                                        <th>Producto</th>
-                                        <th>Categoria</th>
-                                        <th style="width:44px;text-align:center;">#</th>
-                                    </tr></thead>
-                                    <tbody id="bodyProductosReceta">
-                                        <tr><td colspan="3" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando...</p></td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="receta-detalle">
-                            <div id="panelReceta" style="display:none;">
-                                <div class="receta-detalle-header">
-                                    <div>
-                                        <div class="header-eyebrow">Receta de:</div>
-                                        <h5 class="receta-titulo" id="tituloReceta">—</h5>
-                                    </div>
-                                    <button class="btn-accion btn-ins btn-sm-inv" id="btnAgregarInsumoReceta">
-                                        <i class="bi bi-plus-circle-fill"></i> Agregar insumo
-                                    </button>
-                                </div>
-                                <div class="table-wrap">
-                                    <table class="table table-hover align-middle">
-                                        <thead><tr>
-                                            <th>Insumo</th><th>Cat.</th><th>Cantidad</th><th>Unidad</th><th>Stock</th><th style="width:70px;"></th>
-                                        </tr></thead>
-                                        <tbody id="bodyReceta">
-                                            <tr><td colspan="6" class="tabla-empty"><i class="bi bi-info-circle"></i><p>Sin insumos asignados</p></td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <div id="panelRecetaVacio" class="tabla-empty" style="padding:40px 24px;">
-                                <i class="bi bi-hand-index-thumb" style="font-size:2rem;display:block;margin-bottom:10px;opacity:.3;"></i>
-                                <p>Selecciona un producto de la lista</p>
-                            </div>
-                        </div>
+
+                <div class="recetas-detalle" id="detalleReceta" aria-live="polite">
+                    <div class="detalle-vacio">
+                        <i class="bi bi-arrow-left-circle" aria-hidden="true"></i>
+                        <p>Elige un producto para ver o armar su receta.</p>
                     </div>
                 </div>
             </div>
         </div>
+    </section>
 
-        <div id="subtab-extras" style="display:none;">
-            <div class="panel-card">
-                <div class="panel-card-header">
-                    <div class="panel-card-title">
-                        <span class="icon-badge"><i class="bi bi-stars"></i></span>
-                        Recetas por Extra / Opcion
-                    </div>
+    <!-- ══ MOVIMIENTOS ═══════════════════════════════════════════ -->
+    <section id="tab-log" class="inv-panel" role="tabpanel" aria-labelledby="pest-log" hidden>
+        <div class="inv-card">
+            <div class="inv-card__head">
+                <div>
+                    <h2 class="inv-card__titulo">Movimientos</h2>
+                    <p class="inv-card__sub">Los últimos 200: ventas, entradas, salidas y cambios.</p>
                 </div>
-                <div class="panel-card-body">
-                    <p class="text-muted small mb-3">Selecciona un extra para ver o editar los insumos que consume.</p>
-                    <div class="receta-layout">
-                        <div class="receta-lista">
-                            <div class="table-wrap">
-                                <table class="table table-hover align-middle" style="table-layout:auto;width:100%;">
-                                    <thead><tr>
-                                        <th>Extra</th>
-                                        <th>Subcategoria</th>
-                                        <th style="width:44px;text-align:center;">#</th>
-                                    </tr></thead>
-                                    <tbody id="bodyExtrasReceta">
-                                        <tr><td colspan="3" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando...</p></td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="receta-detalle">
-                            <div id="panelRecetaExtra" style="display:none;">
-                                <div class="receta-detalle-header">
-                                    <div>
-                                        <div class="header-eyebrow">Insumos del extra:</div>
-                                        <h5 class="receta-titulo" id="tituloRecetaExtra">—</h5>
-                                    </div>
-                                    <button class="btn-accion btn-ins btn-sm-inv" id="btnAgregarInsumoExtra">
-                                        <i class="bi bi-plus-circle-fill"></i> Agregar insumo
-                                    </button>
-                                </div>
-                                <div class="table-wrap">
-                                    <table class="table table-hover align-middle">
-                                        <thead><tr>
-                                            <th>Insumo</th><th>Cat.</th><th>Cantidad</th><th>Unidad</th><th>Stock</th><th style="width:70px;"></th>
-                                        </tr></thead>
-                                        <tbody id="bodyRecetaExtra">
-                                            <tr><td colspan="6" class="tabla-empty"><i class="bi bi-info-circle"></i><p>Sin insumos asignados</p></td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <div id="panelRecetaExtraVacio" class="tabla-empty" style="padding:40px 24px;">
-                                <i class="bi bi-hand-index-thumb" style="font-size:2rem;display:block;margin-bottom:10px;opacity:.3;"></i>
-                                <p>Selecciona un extra de la lista</p>
-                            </div>
-                        </div>
-                    </div>
+                <button class="btn-inv btn-inv--suave btn-inv--sm" id="btnRecargarLog"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar</button>
+            </div>
+            <div class="inv-toolbar">
+                <label class="inv-buscar">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" id="buscarLog" placeholder="Buscar insumo u orden" aria-label="Buscar movimiento" autocomplete="off">
+                </label>
+                <div class="inv-chips" id="chipsTipo" role="group" aria-label="Filtrar por tipo">
+                    <button class="chip" data-tipo="todos" aria-pressed="true">Todos</button>
+                    <button class="chip" data-tipo="venta" aria-pressed="false">Ventas</button>
+                    <button class="chip" data-tipo="entrada" aria-pressed="false">Entradas</button>
+                    <button class="chip" data-tipo="salida" aria-pressed="false">Salidas manuales</button>
+                    <button class="chip" data-tipo="cambio" aria-pressed="false">Cambios</button>
+                    <button class="chip chip--surtir" data-tipo="error" aria-pressed="false" id="chipErrores" hidden>Errores</button>
                 </div>
+            </div>
+            <div class="inv-tabla-wrap">
+                <table class="inv-tabla inv-tabla--log">
+                    <thead><tr>
+                        <th scope="col">Hora</th>
+                        <th scope="col">Insumo</th>
+                        <th scope="col">Movimiento</th>
+                        <th scope="col" class="num">Cambio</th>
+                        <th scope="col" class="num">Quedó</th>
+                        <th scope="col">Detalle</th>
+                    </tr></thead>
+                    <tbody id="bodyLog"></tbody>
+                </table>
             </div>
         </div>
-    </div>
-
-    <!-- TAB 3: MOVIMIENTOS -->
-    <div id="tab-log" class="tab-pane-inv" style="display:none;">
-        <div class="panel-card">
-            <div class="panel-card-header">
-                <div class="panel-card-title">
-                    <span class="icon-badge"><i class="bi bi-clock-history"></i></span>
-                    Historial de Movimientos
-                </div>
-            </div>
-            <div class="panel-card-body" style="padding-bottom:4px;">
-                <div class="table-wrap table-responsive">
-                    <table class="table table-hover align-middle">
-                        <thead><tr>
-                            <th>Fecha</th><th>Insumo</th><th>Tipo</th><th>Anterior</th>
-                            <th>Nuevo</th><th>Diferencia</th><th>Unidad</th>
-                            <th>Descripcion</th><th>Usuario</th><th>Orden</th>
-                        </tr></thead>
-                        <tbody id="bodyLog">
-                            <tr><td colspan="10" class="tabla-empty"><i class="bi bi-arrow-repeat spin"></i><p>Cargando movimientos...</p></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div style="height:4px;"></div>
-        </div>
-    </div>
-
-    <div class="d-flex justify-content-start mt-2 mb-4">
-        <a href="/admin/inicio" class="btn-back"><i class="bi bi-arrow-left"></i> Regresar al inicio</a>
-    </div>
+    </section>
 
 </main>
 
 <footer class="footer-custom">
     <div class="footer-inner">
-        <span>&copy; 2025 &middot; Rincon Arboledas &mdash; Gestion de Inventario.</span>
+        <span>Rincon Arboledas &middot; Inventario</span>
         <div class="footer-powered">
             <span>Powered by</span>
             <img th:src="@{/img/isotipo_icarix.jpg}" alt="ICARIX" class="footer-icarix-logo">
@@ -369,216 +210,161 @@
     </div>
 </footer>
 
-<!-- MODALES -->
+<!-- ══ MODALES ═════════════════════════════════════════════════ -->
 
-<div class="modal fade" id="modalNuevoInsumo" tabindex="-1">
+<div class="modal fade" id="modalInsumo" tabindex="-1" aria-labelledby="modalInsumoTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <form class="modal-content" id="formInsumo" novalidate>
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-box-seam-fill me-2"></i>Nuevo Insumo</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="modalInsumoTitulo">Nuevo insumo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3"><label class="form-label">Nombre *</label><input type="text" class="form-control" id="insumoNombre" placeholder="Ej: Cafe molido"></div>
-                <div class="mb-3"><label class="form-label">Categoria *</label><select class="form-select" id="insumoCategoria"><option value="">Seleccione</option></select></div>
-                <div class="mb-3"><label class="form-label">Unidad de medida *</label><select class="form-select" id="insumoUnidad"><option value="">Seleccione</option></select></div>
+                <input type="hidden" id="insumoId">
+                <div class="mb-3">
+                    <label class="form-label" for="insumoNombre">Nombre</label>
+                    <input type="text" class="form-control" id="insumoNombre" placeholder="Ej. Leche entera" required maxlength="150">
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="insumoCategoria">Categoría</label>
+                        <select class="form-select" id="insumoCategoria" required></select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="insumoUnidad">Se mide en</label>
+                        <select class="form-select" id="insumoUnidad" required></select>
+                    </div>
+                </div>
+                <div class="aviso-unidad" id="avisoCambioUnidad" hidden>
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                    <span>Cambiar la unidad no convierte la existencia ni las recetas. Si pasas de litros a ml, ajusta el stock con una entrada o salida.</span>
+                </div>
                 <div class="row g-3">
-                    <div class="col-6"><label class="form-label">Stock inicial</label><input type="number" class="form-control" id="insumoStockInicial" placeholder="0" min="0" step="0.001"></div>
-                    <div class="col-6"><label class="form-label">Stock minimo (alerta)</label><input type="number" class="form-control" id="insumoStockMinimo" placeholder="0" min="0" step="0.001"></div>
+                    <div class="col-6" id="grupoStockInicial">
+                        <label class="form-label" for="insumoStockInicial">Existencia inicial</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="insumoStockInicial" placeholder="0" min="0" step="0.001" inputmode="decimal">
+                            <span class="input-group-text unidad-sufijo">—</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="insumoStockMinimo">Avisarme al llegar a</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="insumoStockMinimo" placeholder="0" min="0" step="0.001" inputmode="decimal">
+                            <span class="input-group-text unidad-sufijo">—</span>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarNuevoInsumo"><i class="bi bi-check-circle-fill me-1"></i> Guardar</button>
+                <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn-inv btn-inv--primario" id="btnGuardarInsumo">Guardar insumo</button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
 
-<div class="modal fade" id="modalEditarInsumo" tabindex="-1">
+<div class="modal fade" id="modalMovimiento" tabindex="-1" aria-labelledby="modalMovTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <form class="modal-content" id="formMovimiento" novalidate>
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-pencil-fill me-2"></i>Editar Insumo</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="modalMovTitulo">Registrar entrada</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" id="editInsumoId">
-                <div class="mb-3"><label class="form-label">Nombre</label><input type="text" class="form-control" id="editInsumoNombre"></div>
-                <div class="mb-3"><label class="form-label">Categoria</label><select class="form-select" id="editInsumoCategoria"></select></div>
-                <div class="mb-3"><label class="form-label">Unidad de medida</label><select class="form-select" id="editInsumoUnidad"></select></div>
-                <div class="mb-3"><label class="form-label">Stock minimo (alerta)</label><input type="number" class="form-control" id="editInsumoStockMinimo" min="0" step="0.001"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarEditarInsumo"><i class="bi bi-check-circle-fill me-1"></i> Guardar cambios</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalEntradaStock" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-arrow-down-circle-fill me-2"></i>Entrada de Stock</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="entradaInsumoId">
-                <div class="info-row mb-3"><span class="info-label">Insumo:</span><strong id="entradaInsumoNombre">—</strong></div>
-                <div class="info-row mb-3"><span class="info-label">Stock actual:</span><strong id="entradaStockActual">—</strong></div>
-                <div class="mb-3"><label class="form-label">Cantidad a ingresar *</label><input type="number" class="form-control" id="entradaCantidad" placeholder="0" min="0.001" step="0.001"></div>
-                <div class="mb-3"><label class="form-label">Descripcion (opcional)</label><input type="text" class="form-control" id="entradaDescripcion" placeholder="Ej: Compra semanal"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarEntrada"><i class="bi bi-check-circle-fill me-1"></i> Registrar entrada</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalSalidaStock" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-arrow-up-circle-fill me-2"></i>Salida Manual de Stock</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="salidaInsumoId">
-                <div class="info-row mb-3"><span class="info-label">Insumo:</span><strong id="salidaInsumoNombre">—</strong></div>
-                <div class="info-row mb-3"><span class="info-label">Stock actual:</span><strong id="salidaStockActual">—</strong></div>
-                <div class="mb-3"><label class="form-label">Cantidad a restar *</label><input type="number" class="form-control" id="salidaCantidad" placeholder="0" min="0.001" step="0.001"></div>
-                <div class="mb-3"><label class="form-label">Motivo (opcional)</label><input type="text" class="form-control" id="salidaDescripcion" placeholder="Ej: Merma, ajuste de inventario..."></div>
-                <div id="salidaAlertaExceso" class="alert alert-warning py-2 small mb-0" style="display:none;">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i> La cantidad supera el stock disponible.
+                <p class="mov-insumo" id="movInsumoNombre">—</p>
+                <div class="mov-cuenta">
+                    <div><span>Hay</span><b id="movAntes">—</b></div>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    <div class="mov-cuenta__despues"><span>Quedará</span><b id="movDespues">—</b></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="movCantidad" id="movCantidadLabel">Cantidad que llegó</label>
+                    <div class="input-group input-group-lg">
+                        <input type="number" class="form-control" id="movCantidad" placeholder="0" min="0.001" step="0.001" inputmode="decimal" required>
+                        <span class="input-group-text unidad-sufijo" id="movUnidad">—</span>
+                    </div>
+                    <div class="form-text text-danger" id="movExceso" hidden>No puedes sacar más de lo que hay.</div>
+                </div>
+                <div>
+                    <label class="form-label" for="movDescripcion" id="movDescripcionLabel">Nota (opcional)</label>
+                    <input type="text" class="form-control" id="movDescripcion" maxlength="300" placeholder="Ej. Compra en Costco">
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarSalida"><i class="bi bi-check-circle-fill me-1"></i> Registrar salida</button>
+                <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn-inv btn-inv--primario" id="btnGuardarMovimiento">Registrar entrada</button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
 
-<div class="modal fade" id="modalNuevaCategoria" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-tags-fill me-2"></i>Nueva Categoria</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3"><label class="form-label">Nombre *</label><input type="text" class="form-control" id="catNombre" placeholder="Ej: ORGANICO"></div>
-                <div class="mb-3"><label class="form-label">Descripcion</label><input type="text" class="form-control" id="catDescripcion"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarCategoria"><i class="bi bi-check-circle-fill me-1"></i> Guardar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalNuevaUnidad" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-rulers me-2"></i>Nueva Unidad de Medida</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3"><label class="form-label">Nombre *</label><input type="text" class="form-control" id="unidadNombre" placeholder="Ej: Kilogramos"></div>
-                <div class="mb-3"><label class="form-label">Abreviacion *</label><input type="text" class="form-control" id="unidadAbreviacion" placeholder="Ej: kg" maxlength="10"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarUnidad"><i class="bi bi-check-circle-fill me-1"></i> Guardar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalAgregarReceta" tabindex="-1">
+<div class="modal fade" id="modalLineaReceta" tabindex="-1" aria-labelledby="modalLineaTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <form class="modal-content" id="formLineaReceta" novalidate>
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-plus-circle-fill me-2"></i>Agregar Insumo a Receta</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="modalLineaTitulo">Agregar insumo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" id="recetaProductoId">
-                <div class="info-row mb-3"><span class="info-label">Producto:</span><strong id="recetaProductoNombre">—</strong></div>
-                <div class="mb-3"><label class="form-label">Insumo *</label><select class="form-select" id="recetaInsumoId"><option value="">Seleccione un insumo</option></select></div>
-                <div class="mb-3"><label class="form-label">Cantidad por 1 unidad del producto *</label><input type="number" class="form-control" id="recetaCantidad" placeholder="Ej: 20" min="0.001" step="0.001"></div>
+                <p class="mov-insumo" id="lineaPara">—</p>
+                <div class="mb-3" id="grupoLineaInsumo">
+                    <label class="form-label" for="lineaInsumo">Insumo</label>
+                    <select class="form-select" id="lineaInsumo" required></select>
+                </div>
+                <div>
+                    <label class="form-label" for="lineaCantidad" id="lineaCantidadLabel">Cantidad por cada uno</label>
+                    <div class="input-group input-group-lg">
+                        <input type="number" class="form-control" id="lineaCantidad" placeholder="0" min="0.001" step="0.001" inputmode="decimal" required>
+                        <span class="input-group-text unidad-sufijo" id="lineaUnidad">—</span>
+                    </div>
+                    <div class="form-text" id="lineaAyuda">La cantidad va en la unidad del insumo.</div>
+                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarReceta"><i class="bi bi-check-circle-fill me-1"></i> Agregar</button>
+                <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn-inv btn-inv--primario" id="btnGuardarLinea">Agregar a la receta</button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
 
-<div class="modal fade" id="modalEditarReceta" tabindex="-1">
+<div class="modal fade" id="modalCatalogo" tabindex="-1" aria-labelledby="modalCatTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <form class="modal-content" id="formCatalogo" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalCatTitulo">Nueva categoría</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="catNombre">Nombre</label>
+                    <input type="text" class="form-control" id="catNombre" required maxlength="100">
+                </div>
+                <div>
+                    <label class="form-label" for="catExtra" id="catExtraLabel">Descripción (opcional)</label>
+                    <input type="text" class="form-control" id="catExtra" maxlength="100">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn-inv btn-inv--primario" id="btnGuardarCatalogo">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="modalConfirmarInv" tabindex="-1" aria-labelledby="confirmarTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-pencil-fill me-2"></i>Editar cantidad</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <div class="modal-body text-center pt-4">
+                <div class="confirmar-icono" id="confirmarIcono"><i class="bi bi-question-lg" aria-hidden="true"></i></div>
+                <h5 class="modal-title mb-2" id="confirmarTitulo">¿Seguro?</h5>
+                <p class="confirmar-texto" id="confirmarTexto"></p>
             </div>
-            <div class="modal-body">
-                <input type="hidden" id="editRecetaId">
-                <div class="info-row mb-3"><span class="info-label">Insumo:</span><strong id="editRecetaInsumoNombre">—</strong></div>
-                <div class="mb-3"><label class="form-label">Nueva cantidad *</label><input type="number" class="form-control" id="editRecetaCantidad" min="0.001" step="0.001"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarEditarReceta"><i class="bi bi-check-circle-fill me-1"></i> Guardar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalAgregarRecetaExtra" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-plus-circle-fill me-2"></i>Agregar Insumo a Extra</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="recetaExtraId">
-                <div class="info-row mb-3"><span class="info-label">Extra:</span><strong id="recetaExtraNombre">—</strong></div>
-                <div class="mb-3"><label class="form-label">Insumo *</label><select class="form-select" id="recetaExtraInsumoId"><option value="">Seleccione un insumo</option></select></div>
-                <div class="mb-3"><label class="form-label">Cantidad por 1 unidad del extra *</label><input type="number" class="form-control" id="recetaExtraCantidad" placeholder="Ej: 5" min="0.001" step="0.001"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarRecetaExtra"><i class="bi bi-check-circle-fill me-1"></i> Agregar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalEditarRecetaExtra" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-pencil-fill me-2"></i>Editar cantidad</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="editRecetaExtraId">
-                <div class="info-row mb-3"><span class="info-label">Insumo:</span><strong id="editRecetaExtraInsumoNombre">—</strong></div>
-                <div class="mb-3"><label class="form-label">Nueva cantidad *</label><input type="number" class="form-control" id="editRecetaExtraCantidad" min="0.001" step="0.001"></div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-modal-save" id="btnGuardarEditarRecetaExtra"><i class="bi bi-check-circle-fill me-1"></i> Guardar</button>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn-inv btn-inv--peligro" id="confirmarAccion">Confirmar</button>
             </div>
         </div>
     </div>
