@@ -1,9 +1,38 @@
 // ================================================================
-// GestionInventario.js  — VERSIÓN COMPLETA ACTUALIZADA
-// /js/Inventario/GestionInventario.js
+// Gestioninventario.js
+// /js/Inventario/Gestioninventario.js
 // ================================================================
 
 import { mensajesAlert } from "../FuncionesGenerales.js";
+
+// Todo lo que viene de la base pasa por aquí antes de entrar al HTML:
+// un nombre con comillas ("Jarabe "Monin"") rompía los data-* de la fila.
+const esc = (v) => String(v ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+// Mensaje del SP si lo hay (409 trae el motivo: "está en 2 recetas", etc.).
+// 428 = caja sin abrir (AperturaCajaInterceptor).
+function mensajeError(xhr, porDefecto) {
+    const m = xhr && xhr.responseJSON && xhr.responseJSON.mensaje;
+    if (m) return m;
+    if (xhr && xhr.status === 428) return "Primero registra el fondo de caja del día";
+    return porDefecto;
+}
+
+function filaVacia(colspan, icono, texto) {
+    return `<tr><td colspan="${colspan}" class="tabla-empty"><i class="bi ${icono}"></i><p>${esc(texto)}</p></td></tr>`;
+}
+
+// Las altas responden 200 con resultado 0 cuando el SP no hizo nada
+// (por ejemplo, insumo repetido en la receta): eso es aviso, no éxito.
+function respuestaOk(resp) {
+    if (resp && resp.resultado === 0) {
+        mensajesAlert((resp.mensaje || "No se realizó el cambio") + "|bg-warning");
+        return false;
+    }
+    return true;
+}
 
 $(document).ready(function () {
 
@@ -22,6 +51,7 @@ $(document).ready(function () {
     const modalEditarReceta       = new bootstrap.Modal(document.getElementById("modalEditarReceta"),       { backdrop: 'static', keyboard: false });
     const modalAgregarRecetaExtra = new bootstrap.Modal(document.getElementById("modalAgregarRecetaExtra"), { backdrop: 'static', keyboard: false }); // ← NUEVO
     const modalEditarRecetaExtra  = new bootstrap.Modal(document.getElementById("modalEditarRecetaExtra"),  { backdrop: 'static', keyboard: false }); // ← NUEVO
+    const modalSalidaStock        = new bootstrap.Modal(document.getElementById("modalSalidaStock"),        { backdrop: 'static', keyboard: false });
 
     // ────────────────────────────────────────────────────────────
     // TABS PRINCIPALES
@@ -30,13 +60,14 @@ $(document).ready(function () {
         const tab = $(this).data("tab");
         $(".inv-tab").removeClass("activo");
         $(this).addClass("activo");
-        $(".tab-content-inv").hide();
+        $(".tab-pane-inv").hide();
         $("#tab-" + tab).show();
 
         if (tab === "insumos") {
             cargarCategorias();
             cargarUnidades();
             cargarInsumos();
+            cargarDesactivados();
         } else if (tab === "recetas") {
             // Activa sub-tab activo al cambiar al tab de recetas
             const subActivo = $(".inv-sub-tab.activo").data("subtab") || "productos";
@@ -64,6 +95,7 @@ $(document).ready(function () {
     cargarCategorias();
     cargarUnidades();
     cargarInsumos();
+    cargarDesactivados();
 
     // ────────────────────────────────────────────────────────────
     // TAB 1 — INSUMOS
@@ -83,14 +115,14 @@ $(document).ready(function () {
                 }
                 data.forEach(row => {
                     $tbody.append(`<tr>
-                        <td>${row.id}</td>
-                        <td>${row.nombre}</td>
-                        <td>${row.n_descripcion ?? "—"}</td>
+                        <td>${esc(row.id)}</td>
+                        <td>${esc(row.nombre)}</td>
+                        <td>${esc(row.n_descripcion ?? "—")}</td>
                     </tr>`);
                 });
             },
-            error: () => {
-                $("#bodyCategorias").html('<tr><td colspan="3" class="tabla-empty"><i class="bi bi-exclamation-triangle"></i><p>Error al cargar</p></td></tr>');
+            error: (xhr) => {
+                $("#bodyCategorias").html(filaVacia(3, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar")));
             }
         });
     }
@@ -109,13 +141,21 @@ $(document).ready(function () {
                 }
                 data.forEach(row => {
                     $tbody.append(`<tr>
-                        <td>${row.id}</td>
-                        <td>${row.nombre}</td>
-                        <td><span class="badge-unidad">${row.abreviacion}</span></td>
+                        <td>${esc(row.id)}</td>
+                        <td>${esc(row.nombre)}</td>
+                        <td><span class="badge-unidad">${esc(abrevUnidad(row))}</span></td>
                     </tr>`);
                 });
+            },
+            error: (xhr) => {
+                $("#bodyUnidades").html(filaVacia(3, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar")));
             }
         });
+    }
+
+    // El proceso 7 devuelve la columna como n_abreviacion; el resto, como abreviacion.
+    function abrevUnidad(row) {
+        return row.abreviacion ?? row.n_abreviacion ?? "";
     }
 
     function cargarInsumos() {
@@ -140,15 +180,15 @@ $(document).ready(function () {
                     const stockClass = alertaBaja ? "stock-bajo" : "";
                     const $tr = $(`<tr class="fila-insumo">
                         <td><input type="radio" name="selInsumo" class="form-check-input"></td>
-                        <td>${row.id_insumo}</td>
-                        <td>${row.n_nombre}</td>
-                        <td>${row.categoria}</td>
+                        <td>${esc(row.id_insumo)}</td>
+                        <td>${esc(row.n_nombre)}</td>
+                        <td>${esc(row.categoria)}</td>
                         <td class="${stockClass}">
-                            ${row.stock_actual} ${row.abreviacion}
+                            ${esc(row.stock_actual)} ${esc(row.abreviacion)}
                             ${alertaBaja ? '<i class="bi bi-exclamation-triangle-fill ms-1" title="Stock bajo"></i>' : ""}
                         </td>
-                        <td>${row.stock_minimo} ${row.abreviacion}</td>
-                        <td>${row.unidad_medida}</td>
+                        <td>${esc(row.stock_minimo)} ${esc(row.abreviacion)}</td>
+                        <td>${esc(row.unidad_medida)}</td>
                         <td><span class="badge-estatus ${row.f_activo == 1 ? 'activo' : 'inactivo'}">${row.f_activo == 1 ? 'Activo' : 'Inactivo'}</span></td>
                     </tr>`).data("row", row);
 
@@ -166,8 +206,8 @@ $(document).ready(function () {
                     $tbody.append($tr);
                 });
             },
-            error: () => {
-                $("#bodyInsumos").html('<tr><td colspan="8" class="tabla-empty"><i class="bi bi-exclamation-triangle"></i><p>Error al cargar insumos</p></td></tr>');
+            error: (xhr) => {
+                $("#bodyInsumos").html(filaVacia(8, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar insumos")));
             }
         });
     }
@@ -205,12 +245,13 @@ $(document).ready(function () {
             url: "/admin/inventario/gestionar",
             type: "POST",
             data: { tipoProceso: 2, nombre, idCategoria: catId, idUnidad: unidadId, stockInicial: stockIni, stockMinimo: stockMin },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalNuevoInsumo.hide();
                 mensajesAlert("Insumo creado correctamente|bg-success");
                 cargarInsumos();
             },
-            error: () => mensajesAlert("Error al crear insumo|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al crear insumo") + "|bg-danger")
         });
     });
 
@@ -231,20 +272,30 @@ $(document).ready(function () {
         const nombre   = $("#editInsumoNombre").val().trim();
         const catId    = $("#editInsumoCategoria").val();
         const unidadId = $("#editInsumoUnidad").val();
-        const stockMin = parseFloat($("#editInsumoStockMinimo").val()) || 0;
+        const minTxt   = $("#editInsumoStockMinimo").val().trim();
 
         if (!nombre) { mensajesAlert("El nombre es obligatorio|bg-danger"); return; }
+
+        // Si el mínimo se deja vacío no se manda: el SP conserva el que tenía.
+        // Antes se mandaba 0 y se perdía.
+        const datos = { tipoProceso: 3, idInsumo: id, nombre, idCategoria: catId, idUnidad: unidadId };
+        if (minTxt !== "") {
+            const stockMin = parseFloat(minTxt);
+            if (isNaN(stockMin) || stockMin < 0) { mensajesAlert("El stock mínimo no es válido|bg-danger"); return; }
+            datos.stockMinimo = stockMin;
+        }
 
         $.ajax({
             url: "/admin/inventario/gestionar",
             type: "POST",
-            data: { tipoProceso: 3, idInsumo: id, nombre, idCategoria: catId, idUnidad: unidadId, stockMinimo: stockMin },
-            success: function () {
+            data: datos,
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalEditarInsumo.hide();
                 mensajesAlert("Insumo actualizado|bg-success");
                 cargarInsumos();
             },
-            error: () => mensajesAlert("Error al actualizar|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al actualizar") + "|bg-danger")
         });
     });
 
@@ -273,13 +324,62 @@ $(document).ready(function () {
             url: "/admin/inventario/gestionar",
             type: "POST",
             data: { tipoProceso: 5, idInsumo: id, cantidadEntrada: cantidad, descripcion: desc },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalEntradaStock.hide();
                 mensajesAlert("Stock actualizado correctamente|bg-success");
                 cargarInsumos();
                 if ($("#tab-log").is(":visible")) cargarLog();
             },
-            error: () => mensajesAlert("Error al actualizar stock|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al actualizar stock") + "|bg-danger")
+        });
+    });
+
+    // ── Salida manual de Stock (merma, ajuste) ───────────────────
+    $("#btnSalidaStock").on("click", function () {
+        if (!insumoSeleccionado) return;
+        const r = insumoSeleccionado;
+        $("#salidaInsumoId").val(r.id_insumo);
+        $("#salidaInsumoNombre").text(r.n_nombre);
+        $("#salidaStockActual").text(`${r.stock_actual} ${r.abreviacion}`);
+        $("#salidaCantidad, #salidaDescripcion").val("");
+        $("#salidaAlertaExceso").hide();
+        modalSalidaStock.show();
+    });
+
+    $("#salidaCantidad").on("input", function () {
+        const cant  = parseFloat($(this).val());
+        const stock = insumoSeleccionado ? parseFloat(insumoSeleccionado.stock_actual) : 0;
+        $("#salidaAlertaExceso").toggle(cant > stock);
+    });
+
+    $("#btnGuardarSalida").on("click", function () {
+        const id       = $("#salidaInsumoId").val();
+        const cantidad = parseFloat($("#salidaCantidad").val());
+        const desc     = $("#salidaDescripcion").val().trim();
+        const stock    = insumoSeleccionado ? parseFloat(insumoSeleccionado.stock_actual) : 0;
+
+        if (!cantidad || cantidad <= 0) {
+            mensajesAlert("La cantidad debe ser mayor a 0|bg-danger");
+            return;
+        }
+        if (cantidad > stock) {
+            mensajesAlert("La cantidad supera el stock disponible|bg-danger");
+            return;
+        }
+
+        $.ajax({
+            url: "/admin/inventario/gestionar",
+            type: "POST",
+            data: { tipoProceso: 11, idInsumo: id, cantidadEntrada: cantidad, descripcion: desc },
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
+                modalSalidaStock.hide();
+                mensajesAlert("Salida registrada correctamente|bg-success");
+                cargarInsumos();
+                if ($("#tab-log").is(":visible")) cargarLog();
+            },
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al registrar la salida") + "|bg-danger")
         });
     });
 
@@ -292,13 +392,69 @@ $(document).ready(function () {
             url: "/admin/inventario/gestionar",
             type: "POST",
             data: { tipoProceso: 4, idInsumo: insumoSeleccionado.id_insumo },
-            success: function () {
-                mensajesAlert("Insumo desactivado|bg-warning");
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
+                mensajesAlert("Insumo desactivado. Lo puedes reactivar en «Insumos desactivados».|bg-warning");
                 insumoSeleccionado = null;
                 ocultarAccionesInsumos();
                 cargarInsumos();
+                cargarDesactivados();
             },
-            error: () => mensajesAlert("Error al desactivar|bg-danger")
+            // 409: el insumo está en alguna receta activa; el SP dice en cuántas.
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al desactivar") + "|bg-danger")
+        });
+    });
+
+    // ── Insumos desactivados / Reactivar ─────────────────────────
+    function cargarDesactivados() {
+        $.ajax({
+            url: "/admin/inventario/gestionar",
+            type: "GET",
+            data: { tipoProceso: 14 },
+            dataType: "json",
+            success: function (data) {
+                const $tbody = $("#bodyDesactivados").empty();
+                if (!data || data.length === 0) {
+                    $("#panelDesactivados").hide();
+                    return;
+                }
+                data.forEach(row => {
+                    $tbody.append(`<tr>
+                        <td>${esc(row.id_insumo)}</td>
+                        <td>${esc(row.n_nombre)}</td>
+                        <td>${esc(row.categoria)}</td>
+                        <td>${esc(row.stock_actual)} ${esc(row.abreviacion)}</td>
+                        <td>${esc(row.unidad_medida)}</td>
+                        <td>
+                            <button class="btn-accion btn-stock btn-sm-inv btn-reactivar-insumo"
+                                data-id="${esc(row.id_insumo)}" data-nombre="${esc(row.n_nombre)}">
+                                <i class="bi bi-arrow-clockwise"></i> Reactivar
+                            </button>
+                        </td>
+                    </tr>`);
+                });
+                $("#panelDesactivados").show();
+            },
+            error: () => $("#panelDesactivados").hide()
+        });
+    }
+
+    $("#bodyDesactivados").on("click", ".btn-reactivar-insumo", function () {
+        const id     = $(this).data("id");
+        const nombre = $(this).data("nombre");
+        if (!confirm(`¿Reactivar "${nombre}"? Volverá al stock activo y se podrá usar en recetas.`)) return;
+
+        $.ajax({
+            url: "/admin/inventario/gestionar",
+            type: "POST",
+            data: { tipoProceso: 12, idInsumo: id },
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
+                mensajesAlert("Insumo reactivado|bg-success");
+                cargarInsumos();
+                cargarDesactivados();
+            },
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al reactivar") + "|bg-danger")
         });
     });
 
@@ -317,12 +473,13 @@ $(document).ready(function () {
             url: "/admin/inventario/gestionar",
             type: "POST",
             data: { tipoProceso: 8, nombre, descripcion: desc },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalNuevaCat.hide();
                 mensajesAlert("Categoría creada|bg-success");
                 cargarCategorias();
             },
-            error: () => mensajesAlert("Error al crear categoría|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al crear categoría") + "|bg-danger")
         });
     });
 
@@ -341,12 +498,13 @@ $(document).ready(function () {
             url: "/admin/inventario/gestionar",
             type: "POST",
             data: { tipoProceso: 9, nombre, descripcion: abrev },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalNuevaUnidad.hide();
                 mensajesAlert("Unidad de medida creada|bg-success");
                 cargarUnidades();
             },
-            error: () => mensajesAlert("Error al crear unidad|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al crear unidad") + "|bg-danger")
         });
     });
 
@@ -373,9 +531,9 @@ $(document).ready(function () {
 
                 data.forEach(row => {
                     const $tr = $(`<tr class="fila-producto" style="cursor:pointer;">
-                        <td><strong>${row.n_nombre_producto}</strong></td>
-                        <td><small>${row.categoria}</small></td>
-                        <td><span class="badge-count">${row.total_insumos_receta}</span></td>
+                        <td><strong>${esc(row.n_nombre_producto)}</strong></td>
+                        <td><small>${esc(row.categoria)}</small></td>
+                        <td><span class="badge-count">${esc(row.total_insumos_receta)}</span></td>
                     </tr>`).data("row", row);
 
                     $tr.on("click", function () {
@@ -387,6 +545,9 @@ $(document).ready(function () {
 
                     $tbody.append($tr);
                 });
+            },
+            error: (xhr) => {
+                $("#bodyProductosReceta").html(filaVacia(3, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar productos")));
             }
         });
     }
@@ -410,27 +571,30 @@ $(document).ready(function () {
                 }
                 data.forEach(row => {
                     $tbody.append(`<tr>
-                        <td><strong>${row.insumo}</strong></td>
-                        <td><small>${row.categoria_insumo}</small></td>
-                        <td>${row.cantidad_requerida}</td>
-                        <td><span class="badge-unidad">${row.abreviacion}</span></td>
-                        <td>${row.stock_actual} ${row.abreviacion}</td>
+                        <td><strong>${esc(row.insumo)}</strong></td>
+                        <td><small>${esc(row.categoria_insumo)}</small></td>
+                        <td>${esc(row.cantidad_requerida)}</td>
+                        <td><span class="badge-unidad">${esc(row.abreviacion)}</span></td>
+                        <td>${esc(row.stock_actual)} ${esc(row.abreviacion)}</td>
                         <td>
                             <button class="btn-accion-mini btn-edit-mini btn-editar-receta-item"
-                                data-id="${row.id_producto_insumo}"
-                                data-nombre="${row.insumo}"
-                                data-cantidad="${row.cantidad_requerida}">
+                                data-id="${esc(row.id_producto_insumo)}"
+                                data-nombre="${esc(row.insumo)}"
+                                data-cantidad="${esc(row.cantidad_requerida)}">
                                 <i class="bi bi-pencil-fill"></i>
                             </button>
                             <button class="btn-accion-mini btn-del-mini btn-eliminar-receta-item"
-                                data-id="${row.id_producto_insumo}"
-                                data-nombre="${row.insumo}"
-                                data-producto="${idProducto}">
+                                data-id="${esc(row.id_producto_insumo)}"
+                                data-nombre="${esc(row.insumo)}"
+                                data-producto="${esc(idProducto)}">
                                 <i class="bi bi-trash3-fill"></i>
                             </button>
                         </td>
                     </tr>`);
                 });
+            },
+            error: (xhr) => {
+                $("#bodyReceta").html(filaVacia(6, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar la receta")));
             }
         });
     }
@@ -453,12 +617,13 @@ $(document).ready(function () {
             url: "/admin/inventario/recetas",
             type: "POST",
             data: { tipoProceso: 4, idProductoInsumo: id },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 mensajesAlert("Insumo eliminado de la receta|bg-success");
                 cargarRecetaProducto(idProd, $("#tituloReceta").text());
                 cargarProductosReceta();
             },
-            error: () => mensajesAlert("Error al eliminar|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al eliminar") + "|bg-danger")
         });
     });
 
@@ -471,13 +636,14 @@ $(document).ready(function () {
             url: "/admin/inventario/recetas",
             type: "POST",
             data: { tipoProceso: 3, idProductoInsumo: id, cantidadRequerida: cant },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalEditarReceta.hide();
                 mensajesAlert("Cantidad actualizada|bg-success");
                 if (productoSeleccionado)
                     cargarRecetaProducto(productoSeleccionado.id_producto, productoSeleccionado.n_nombre_producto);
             },
-            error: () => mensajesAlert("Error al actualizar|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al actualizar") + "|bg-danger")
         });
     });
 
@@ -506,13 +672,13 @@ $(document).ready(function () {
             type: "POST",
             data: { tipoProceso: 2, idProducto: idProd, idInsumo: idInsum, cantidadRequerida: cant },
             success: function (resp) {
-                if (resp.resultado === 0) { mensajesAlert(resp.mensaje + "|bg-warning"); return; }
+                if (!respuestaOk(resp)) return;
                 modalAgregarReceta.hide();
                 mensajesAlert("Insumo agregado a la receta|bg-success");
                 cargarRecetaProducto(idProd, productoSeleccionado.n_nombre_producto);
                 cargarProductosReceta();
             },
-            error: () => mensajesAlert("Error al agregar insumo a receta|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al agregar insumo a receta") + "|bg-danger")
         });
     });
 
@@ -539,9 +705,9 @@ $(document).ready(function () {
 
                 data.forEach(row => {
                     const $tr = $(`<tr class="fila-extra" style="cursor:pointer;">
-                        <td><strong>${row.nombre_opcion}</strong></td>
-                        <td><small>${row.subcategoria}</small></td>
-                        <td><span class="badge-count">${row.total_insumos_receta}</span></td>
+                        <td><strong>${esc(row.nombre_opcion)}</strong></td>
+                        <td><small>${esc(row.subcategoria)}</small></td>
+                        <td><span class="badge-count">${esc(row.total_insumos_receta)}</span></td>
                     </tr>`).data("row", row);
 
                     $tr.on("click", function () {
@@ -554,8 +720,8 @@ $(document).ready(function () {
                     $tbody.append($tr);
                 });
             },
-            error: () => {
-                $("#bodyExtrasReceta").html('<tr><td colspan="3" class="tabla-empty"><i class="bi bi-exclamation-triangle"></i><p>Error al cargar</p></td></tr>');
+            error: (xhr) => {
+                $("#bodyExtrasReceta").html(filaVacia(3, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar")));
             }
         });
     }
@@ -580,27 +746,30 @@ $(document).ready(function () {
                 }
                 data.forEach(row => {
                     $tbody.append(`<tr>
-                        <td><strong>${row.insumo}</strong></td>
-                        <td><small>${row.categoria_insumo}</small></td>
-                        <td>${row.cantidad_requerida}</td>
-                        <td><span class="badge-unidad">${row.abreviacion}</span></td>
-                        <td>${row.stock_actual} ${row.abreviacion}</td>
+                        <td><strong>${esc(row.insumo)}</strong></td>
+                        <td><small>${esc(row.categoria_insumo)}</small></td>
+                        <td>${esc(row.cantidad_requerida)}</td>
+                        <td><span class="badge-unidad">${esc(row.abreviacion)}</span></td>
+                        <td>${esc(row.stock_actual)} ${esc(row.abreviacion)}</td>
                         <td>
                             <button class="btn-accion-mini btn-edit-mini btn-editar-extra-item"
-                                data-id="${row.id_opcion_insumo}"
-                                data-nombre="${row.insumo}"
-                                data-cantidad="${row.cantidad_requerida}">
+                                data-id="${esc(row.id_opcion_insumo)}"
+                                data-nombre="${esc(row.insumo)}"
+                                data-cantidad="${esc(row.cantidad_requerida)}">
                                 <i class="bi bi-pencil-fill"></i>
                             </button>
                             <button class="btn-accion-mini btn-del-mini btn-eliminar-extra-item"
-                                data-id="${row.id_opcion_insumo}"
-                                data-nombre="${row.insumo}"
-                                data-opcion="${idOpcion}">
+                                data-id="${esc(row.id_opcion_insumo)}"
+                                data-nombre="${esc(row.insumo)}"
+                                data-opcion="${esc(idOpcion)}">
                                 <i class="bi bi-trash3-fill"></i>
                             </button>
                         </td>
                     </tr>`);
                 });
+            },
+            error: (xhr) => {
+                $("#bodyRecetaExtra").html(filaVacia(6, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar la receta")));
             }
         });
     }
@@ -623,12 +792,13 @@ $(document).ready(function () {
             url: "/admin/inventario/recetas",
             type: "POST",
             data: { tipoProceso: 9, idOpcionInsumo: id },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 mensajesAlert("Insumo eliminado del extra|bg-success");
                 cargarRecetaExtra(idOpcion, $("#tituloRecetaExtra").text());
                 cargarExtrasReceta();
             },
-            error: () => mensajesAlert("Error al eliminar|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al eliminar") + "|bg-danger")
         });
     });
 
@@ -641,13 +811,14 @@ $(document).ready(function () {
             url: "/admin/inventario/recetas",
             type: "POST",
             data: { tipoProceso: 8, idOpcionInsumo: id, cantidadRequerida: cant },
-            success: function () {
+            success: function (resp) {
+                if (!respuestaOk(resp)) return;
                 modalEditarRecetaExtra.hide();
                 mensajesAlert("Cantidad actualizada|bg-success");
                 if (extraSeleccionado)
                     cargarRecetaExtra(extraSeleccionado.id_subcategoria_opcion, extraSeleccionado.nombre_opcion);
             },
-            error: () => mensajesAlert("Error al actualizar|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al actualizar") + "|bg-danger")
         });
     });
 
@@ -677,13 +848,13 @@ $(document).ready(function () {
             // proceso 7: idProducto = id_subcategoria_opcion
             data: { tipoProceso: 7, idProducto: idOpcion, idInsumo: idInsum, cantidadRequerida: cant },
             success: function (resp) {
-                if (resp.resultado === 0) { mensajesAlert(resp.mensaje + "|bg-warning"); return; }
+                if (!respuestaOk(resp)) return;
                 modalAgregarRecetaExtra.hide();
                 mensajesAlert("Insumo agregado al extra|bg-success");
                 cargarRecetaExtra(idOpcion, extraSeleccionado.nombre_opcion);
                 cargarExtrasReceta();
             },
-            error: () => mensajesAlert("Error al agregar insumo al extra|bg-danger")
+            error: (xhr) => mensajesAlert(mensajeError(xhr, "Error al agregar insumo al extra") + "|bg-danger")
         });
     });
 
@@ -711,7 +882,9 @@ $(document).ready(function () {
                         ALTA:    "badge-alta",
                         EDICION: "badge-edicion",
                         BAJA:    "badge-baja",
-                        AJUSTE:  "badge-ajuste"
+                        AJUSTE:  "badge-ajuste",
+                        DEVOLUCION: "badge-entrada",
+                        ERROR:   "badge-baja"
                     }[row.tipo_movimiento] || "";
 
                     const difVal  = parseFloat(row.diferencia);
@@ -719,18 +892,21 @@ $(document).ready(function () {
                     const difCls  = difVal >= 0 ? "dif-pos" : "dif-neg";
 
                     $tbody.append(`<tr>
-                        <td><small>${row.t_fecha ?? "—"}</small></td>
-                        <td><strong>${row.insumo}</strong></td>
-                        <td><span class="badge-tipo ${tipoCls}">${row.tipo_movimiento}</span></td>
-                        <td>${row.cantidad_anterior}</td>
-                        <td>${row.cantidad_nueva}</td>
-                        <td class="${difCls}">${difSign} ${row.unidad}</td>
-                        <td><span class="badge-unidad">${row.unidad}</span></td>
-                        <td><small>${row.n_descripcion ?? "—"}</small></td>
-                        <td><small>${row.n_usuario}</small></td>
-                        <td>${row.id_orden ? `#${row.id_orden}` : "—"}</td>
+                        <td><small>${esc(row.t_fecha ?? "—")}</small></td>
+                        <td><strong>${esc(row.insumo ?? "—")}</strong></td>
+                        <td><span class="badge-tipo ${tipoCls}">${esc(row.tipo_movimiento)}</span></td>
+                        <td>${esc(row.cantidad_anterior)}</td>
+                        <td>${esc(row.cantidad_nueva)}</td>
+                        <td class="${difCls}">${esc(difSign)} ${esc(row.unidad ?? "")}</td>
+                        <td><span class="badge-unidad">${esc(row.unidad ?? "—")}</span></td>
+                        <td><small>${esc(row.n_descripcion ?? "—")}</small></td>
+                        <td><small>${esc(row.n_usuario)}</small></td>
+                        <td>${row.id_orden ? `#${esc(row.id_orden)}` : "—"}</td>
                     </tr>`);
                 });
+            },
+            error: (xhr) => {
+                $("#bodyLog").html(filaVacia(10, "bi-exclamation-triangle", mensajeError(xhr, "Error al cargar movimientos")));
             }
         });
     }
@@ -749,7 +925,7 @@ $(document).ready(function () {
                 const $sel = $(selector).empty().append('<option value="">Seleccione</option>');
                 data.forEach(row => {
                     const sel = valorSeleccionado && row.id == valorSeleccionado ? "selected" : "";
-                    $sel.append(`<option value="${row.id}" ${sel}>${row.nombre}</option>`);
+                    $sel.append(`<option value="${esc(row.id)}" ${sel}>${esc(row.nombre)}</option>`);
                 });
             }
         });
@@ -765,7 +941,7 @@ $(document).ready(function () {
                 const $sel = $(selector).empty().append('<option value="">Seleccione</option>');
                 data.forEach(row => {
                     const sel = valorSeleccionado && row.id == valorSeleccionado ? "selected" : "";
-                    $sel.append(`<option value="${row.id}" ${sel}>${row.nombre} (${row.abreviacion})</option>`);
+                    $sel.append(`<option value="${esc(row.id)}" ${sel}>${esc(row.nombre)} (${esc(abrevUnidad(row))})</option>`);
                 });
             }
         });
@@ -780,7 +956,7 @@ $(document).ready(function () {
             success: function (data) {
                 const $sel = $(selector).empty().append('<option value="">Seleccione un insumo</option>');
                 data.forEach(row => {
-                    $sel.append(`<option value="${row.id_insumo}">${row.n_nombre} (${row.stock_actual} ${row.abreviacion})</option>`);
+                    $sel.append(`<option value="${esc(row.id_insumo)}">${esc(row.n_nombre)} (${esc(row.stock_actual)} ${esc(row.abreviacion)})</option>`);
                 });
             }
         });

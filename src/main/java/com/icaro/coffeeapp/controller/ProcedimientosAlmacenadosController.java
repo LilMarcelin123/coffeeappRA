@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.math.BigDecimal;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -609,6 +610,7 @@ public class ProcedimientosAlmacenadosController {
 	     *   6  → listar categorías de insumo
 	     *   7  → listar unidades de medida
 	     *   10 → log de movimientos (últimos 200)
+	     *   14 → listar insumos desactivados
 	     */
 	    @GetMapping("/admin/inventario/gestionar")
 	    @ResponseBody
@@ -623,6 +625,11 @@ public class ProcedimientosAlmacenadosController {
 	            @RequestParam(value = "cantidadEntrada",required = false) BigDecimal cantidadEntrada,
 	            @RequestParam(value = "descripcion",    required = false) String  descripcion,
 	            HttpSession session) {
+
+	        // Solo lecturas: un GET no debe poder disparar altas, salidas ni borrados.
+	        if (!INV_LECTURA.contains(tipoProceso)) {
+	            return ResponseEntity.badRequest().body(List.of());
+	        }
 
 	        String usuario = (String) session.getAttribute("nombreUsuario");
 
@@ -644,6 +651,11 @@ public class ProcedimientosAlmacenadosController {
 	     *   5  → entrada de stock
 	     *   8  → crear categoría de insumo
 	     *   9  → crear unidad de medida
+	     *   11 → salida manual de stock
+	     *   12 → reactivar insumo
+	     *
+	     * El 13 (borrado físico, que también borra el historial del insumo)
+	     * se queda fuera a propósito.
 	     */
 	    @PostMapping("/admin/inventario/gestionar")
 	    @ResponseBody
@@ -659,17 +671,17 @@ public class ProcedimientosAlmacenadosController {
 	            @RequestParam(value = "descripcion",     required = false) String   descripcion,
 	            HttpSession session) {
 
+	        if (!INV_ESCRITURA.contains(tipoProceso)) {
+	            return ResponseEntity.badRequest().body(Map.of("resultado", -1, "mensaje", "Proceso no permitido"));
+	        }
+
 	        String usuario = (String) session.getAttribute("nombreUsuario");
 
 	        Map<String, Object> resultado = procedimientosAlmacenados.spInvGestionarEscritura(
 	                tipoProceso, idInsumo, nombre, idCategoria, idUnidad,
 	                stockInicial, stockMinimo, cantidadEntrada, descripcion, usuario);
 
-	        int res = resultado.containsKey("resultado")
-	                ? ((Number) resultado.get("resultado")).intValue() : 1;
-
-	        HttpStatus status = (res == 1 || res == 0) ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR;
-	        return ResponseEntity.status(status).body(resultado);
+	        return ResponseEntity.status(statusInventario(resultado)).body(resultado);
 	    }
 
 
@@ -695,6 +707,10 @@ public class ProcedimientosAlmacenadosController {
 	            @RequestParam(value = "idInsumo",         required = false) Integer    idInsumo,
 	            @RequestParam(value = "cantidadRequerida",required = false) BigDecimal cantidadRequerida,
 	            @RequestParam(value = "idProductoInsumo", required = false) Integer    idProductoInsumo) {
+
+	        if (!RECETA_LECTURA.contains(tipoProceso)) {
+	            return ResponseEntity.badRequest().body(List.of());
+	        }
 
 	        List<Map<String, Object>> resultado = procedimientosAlmacenados.spRecetasGestionar(
 	                tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo);
@@ -728,6 +744,10 @@ public class ProcedimientosAlmacenadosController {
 	            @RequestParam(value = "idProductoInsumo", required = false) Integer    idProductoInsumo,
 	            @RequestParam(value = "idOpcionInsumo",   required = false) Integer    idOpcionInsumo) {
 
+	        if (!RECETA_ESCRITURA.contains(tipoProceso)) {
+	            return ResponseEntity.badRequest().body(Map.of("resultado", -1, "mensaje", "Proceso no permitido"));
+	        }
+
 	        // Para procesos 7-9 (extras), el JS envía idOpcionInsumo.
 	        // Lo unificamos en idProductoInsumo para que el SP lo reciba en param 5.
 	        Integer idItem = (idProductoInsumo != null) ? idProductoInsumo : idOpcionInsumo;
@@ -735,12 +755,25 @@ public class ProcedimientosAlmacenadosController {
 	        Map<String, Object> resultado = procedimientosAlmacenados.spRecetasGestionarEscritura(
 	                tipoProceso, idProducto, idInsumo, cantidadRequerida, idItem);
 
-	        int res = resultado.containsKey("resultado")
-	                ? ((Number) resultado.get("resultado")).intValue() : 1;
+	        return ResponseEntity.status(statusInventario(resultado)).body(resultado);
+	    }
 
-	        // resultado=0 puede ser "ya existe" (warning) pero HTTP 200 igual
-	        HttpStatus status = (res >= 0) ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR;
-	        return ResponseEntity.status(status).body(resultado);
+	    private static final Set<Integer> INV_LECTURA      = Set.of(1, 6, 7, 10, 14);
+	    private static final Set<Integer> INV_ESCRITURA    = Set.of(2, 3, 4, 5, 8, 9, 11, 12);
+	    private static final Set<Integer> RECETA_LECTURA   = Set.of(1, 5, 6, 10);
+	    private static final Set<Integer> RECETA_ESCRITURA = Set.of(2, 3, 4, 7, 8, 9);
+
+	    /**
+	     * 1 = hecho, 0 = aviso (ya existe): 200.
+	     * -2 = regla de negocio (insumo en receta, salida mayor al stock): 409,
+	     *      con el mensaje del SP para mostrarlo tal cual.
+	     * -1 u otro: 500.
+	     */
+	    private static HttpStatus statusInventario(Map<String, Object> resultado) {
+	        int res = resultado.get("resultado") instanceof Number n ? n.intValue() : 1;
+	        if (res == 1 || res == 0) return HttpStatus.OK;
+	        if (res == -2)            return HttpStatus.CONFLICT;
+	        return HttpStatus.INTERNAL_SERVER_ERROR;
 	    }
 
 	    
