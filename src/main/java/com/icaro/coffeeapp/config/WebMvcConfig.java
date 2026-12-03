@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AperturaCajaInterceptor aperturaCajaInterceptor;
+    private final AccesoModuloInterceptor accesoModuloInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -26,5 +27,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         AperturaCajaInterceptor.INICIO,
                         AperturaCajaInterceptor.APERTURA);
+
+        // Contrasena maestra de Inventario, Reportes y Gestion.
+        registry.addInterceptor(accesoModuloInterceptor)
+                .addPathPatterns(AccesoModuloInterceptor.rutas());
     }
 }
