@@ -12,6 +12,26 @@
 const API_USERS = '/api/usuarios';
 const API_ROLES = '/api/roles';
 
+// Quién tiene la sesión: no se puede borrar ni quitarse el rol de admin.
+const USUARIO_ACTUAL = (document.body.dataset.usuario || '').toLowerCase();
+const esYo = u => (u.username || '').toLowerCase() === USUARIO_ACTUAL;
+
+// Lee la respuesta y atiende los casos que no son del formulario:
+// sesión vencida (redirige al login) o contraseña maestra vencida (403).
+async function leer(res) {
+  if (res.redirected && res.url.includes('/login')) {
+    window.location.href = '/login?expired';
+    throw new Error('Tu sesión terminó. Vuelve a entrar.');
+  }
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 403 && json.redirect) {
+    showToast(json.mensaje || 'Vuelve a entrar con la contraseña maestra.', 'error');
+    setTimeout(() => { window.location.href = json.redirect; }, 1800);
+    throw new Error(json.mensaje || 'Sin acceso');
+  }
+  return json;
+}
+
 // ── Estado global ────────────────────────────────────────────
 const state = {
   usuarios:    [],      // todos los usuarios cargados
@@ -75,8 +95,9 @@ document.addEventListener('DOMContentLoaded', () => {
 async function cargarRoles() {
   try {
     const res = await fetch(API_ROLES);
-    if (!res.ok) throw new Error('Error al obtener roles');
-    state.roles = await res.json();
+    const json = await leer(res);
+    if (!res.ok || !Array.isArray(json)) throw new Error('Error al obtener roles');
+    state.roles = json;
   } catch(e) {
     // Fallback mientras el endpoint /api/roles no exista
     state.roles = [
@@ -95,8 +116,9 @@ async function cargarUsuarios() {
   setLoading(true);
   try {
     const res = await fetch(API_USERS);
-    if (!res.ok) throw new Error('Error al obtener usuarios');
-    state.usuarios = await res.json();
+    const json = await leer(res);
+    if (!res.ok || !Array.isArray(json)) throw new Error(json.mensaje || 'Error al obtener usuarios');
+    state.usuarios = json;
     aplicarFiltros();
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--red);">
@@ -115,7 +137,7 @@ async function crearUsuario(data) {
   params.append('id_rol',    data.id_rol);
 
   var res = await fetch(API_USERS, { method: 'POST', body: params });
-  var json = await res.json().catch(function() { return {}; });
+  var json = await leer(res);
   if (!res.ok) throw new Error(json.mensaje || 'Error al crear usuario');
   return json;
 }
@@ -129,14 +151,16 @@ async function editarUsuario(id, data) {
   if (data.password) params.append('password', data.password);
 
   var res = await fetch(API_USERS + '/' + id, { method: 'PUT', body: params });
-  var json = await res.json().catch(function() { return {}; });
+  var json = await leer(res);
   if (!res.ok) throw new Error(json.mensaje || 'Error al actualizar usuario');
   return json;
 }
 
 async function eliminarUsuario(id) {
   const res = await fetch(`${API_USERS}/${id}`, { method: 'DELETE' });
-  if (!res.ok) throw new Error('Error al eliminar usuario');
+  const json = await leer(res);
+  if (!res.ok) throw new Error(json.mensaje || 'Error al eliminar usuario');
+  return json;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -169,14 +193,20 @@ function renderTabla() {
     var corona   = rolId === 1
       ? '<i class="fa-solid fa-crown"></i>'
       : '<i class="fa-solid fa-user"></i>';
-    return '<tr data-id="' + u.id + '">' +
-      '<td><span class="gu-id">' + u.id + '</span></td>' +
-      '<td><span class="gu-username"><span class="gu-avatar">' + initials + '</span>' + esc(u.username) + '</span></td>' +
+    // Sin onclick armado con texto: un nombre con comilla simple
+    // rompía el botón y permitía inyectar código en esta pantalla.
+    var yo = esYo(u);
+    return '<tr data-id="' + esc(u.id) + '">' +
+      '<td><span class="gu-id">' + esc(u.id) + '</span></td>' +
+      '<td><span class="gu-username"><span class="gu-avatar">' + esc(initials) + '</span>' + esc(u.username) +
+        (yo ? '<span class="gu-tu">Tú</span>' : '') + '</span></td>' +
       '<td><span class="gu-email">' + esc(u.telefono || u.email || '—') + '</span></td>' +
-      '<td><span class="gu-rol-badge ' + rolClase + '">' + corona + ' ' + rolLabel + '</span></td>' +
+      '<td><span class="gu-rol-badge ' + rolClase + '">' + corona + ' ' + esc(rolLabel) + '</span></td>' +
       '<td><div class="gu-actions-cell">' +
-        '<button class="gu-action-btn edit" onclick="abrirEditar(' + u.id + ')" title="Editar"><i class="fa-solid fa-pen"></i></button>' +
-        '<button class="gu-action-btn delete" onclick="abrirEliminar(' + u.id + ',\'' + esc(u.username) + '\')" title="Eliminar"><i class="fa-solid fa-trash"></i></button>' +
+        '<button type="button" class="gu-action-btn edit" data-acc="editar" title="Editar" aria-label="Editar ' + esc(u.username) + '"><i class="fa-solid fa-pen"></i></button>' +
+        '<button type="button" class="gu-action-btn delete" data-acc="eliminar" ' +
+          (yo ? 'disabled title="No puedes eliminar tu propio usuario"' : 'title="Eliminar"') +
+          ' aria-label="Eliminar ' + esc(u.username) + '"><i class="fa-solid fa-trash"></i></button>' +
       '</div></td></tr>';
   }).join('');
 
@@ -247,6 +277,7 @@ function abrirCrear() {
   modalIcon.innerHTML = '<i class="fa-solid fa-user-plus"></i>';
   passHint.style.display = 'none';
   inputPassword.required = true;
+  inputRol.disabled = false;
   rolPreview.style.display = 'none';
   abrirModal(modalOverlay);
 }
@@ -265,6 +296,8 @@ function abrirEditar(id) {
 
   const rolId = String(u.id_rol || u.idrol || u.idrole || '');
   inputRol.value = rolId;
+  // Tu propio rol no se cambia desde aquí (te quedarías sin acceso).
+  inputRol.disabled = esYo(u);
   mostrarDescRol(parseInt(rolId));
 
   modalTitle.textContent = 'Editar Usuario';
@@ -304,8 +337,9 @@ formUsuario.addEventListener('submit', async e => {
     telefono: inputEmail.value.trim(),
     id_rol:   parseInt(inputRol.value),
   };
-  if (inputPassword.value.trim()) {
-    data.password = inputPassword.value.trim();
+  // La contraseña va tal cual: recortarla guardaba otra distinta a la escrita.
+  if (inputPassword.value) {
+    data.password = inputPassword.value;
   }
 
   const btn = $('btnSubmitModal');
@@ -314,8 +348,15 @@ formUsuario.addEventListener('submit', async e => {
 
   try {
     if (state.modoEdicion) {
-      await editarUsuario(userId.value, data);
-      showToast(`Usuario "${data.username}" actualizado`, 'success');
+      const r = await editarUsuario(userId.value, data);
+      if (r.cerrarSesion) {
+        showToast('Cambiaste tu nombre de usuario: vuelve a entrar con el nuevo.', 'success');
+        setTimeout(() => { window.location.href = '/logout'; }, 1800);
+        return;
+      }
+      showToast(r.sesionesCerradas
+        ? `Usuario "${data.username}" actualizado. Se cerró su sesión abierta.`
+        : `Usuario "${data.username}" actualizado`, 'success');
     } else {
       await crearUsuario(data);
       showToast(`Usuario "${data.username}" creado`, 'success');
@@ -370,13 +411,23 @@ function validarForm() {
     ok = false;
   }
 
-  if (!state.modoEdicion && !inputPassword.value.trim()) {
+  if (!state.modoEdicion && !inputPassword.value) {
     setError('errPassword', 'La contraseña es requerida');
     inputPassword.classList.add('invalid');
     ok = false;
   } else if (inputPassword.value && inputPassword.value.length < 6) {
     setError('errPassword', 'Mínimo 6 caracteres');
     inputPassword.classList.add('invalid');
+    ok = false;
+  } else if (inputPassword.value && inputPassword.value !== inputPassword.value.trim()) {
+    setError('errPassword', 'No puede empezar ni terminar con espacios');
+    inputPassword.classList.add('invalid');
+    ok = false;
+  }
+
+  if (/\s/.test(inputUsername.value.trim()) && !state.modoEdicion) {
+    setError('errUsername', 'El usuario no puede llevar espacios');
+    inputUsername.classList.add('invalid');
     ok = false;
   }
 
@@ -439,9 +490,9 @@ function setLoading(on) {
 }
 
 function esc(str) {
-  return String(str || '')
+  return String(str ?? '')
     .replace(/&/g,'&amp;').replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 function showToast(msg, tipo = 'success') {
@@ -468,6 +519,17 @@ function bindEvents() {
 
   // Botón nuevo
   $('btnNuevo').addEventListener('click', abrirCrear);
+
+  // Editar / eliminar por fila
+  tbody.addEventListener('click', e => {
+    const btn = e.target.closest('[data-acc]');
+    if (!btn || btn.disabled) return;
+    const id = Number(btn.closest('tr').dataset.id);
+    const u = state.usuarios.find(x => Number(x.id) === id);
+    if (!u) return;
+    if (btn.dataset.acc === 'editar') abrirEditar(u.id);
+    if (btn.dataset.acc === 'eliminar') abrirEliminar(u.id, u.username);
+  });
 
   // Cerrar modales
   $('btnCloseModal').addEventListener('click', cerrarModales);
@@ -502,7 +564,5 @@ function bindEvents() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModales(); });
 }
 
-// Exponer al HTML (onclick inline)
-window.abrirEditar   = abrirEditar;
-window.abrirEliminar = abrirEliminar;
+// La paginación todavía usa onclick con números (sin texto del usuario).
 window.irPagina      = irPagina;

@@ -7,8 +7,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 
 @Configuration
 @EnableWebSecurity
@@ -32,6 +35,11 @@ public class SecurityConfig {
                             "/webhook/whatsapp/**").permitAll()
 
                 .requestMatchers("/admin/**").hasRole("ADMINISTRADOR")
+                // /api/** lo usan solo pantallas de administrador (usuarios,
+                // contrasena maestra, cierres, toma de orden). Antes bastaba
+                // con tener sesion: un operador de cocina podia crear o
+                // borrar usuarios, o ejecutar el cierre del dia.
+                .requestMatchers("/api/**").hasRole("ADMINISTRADOR")
                 .requestMatchers("/tomaOrden/**").hasRole("ADMINISTRADOR")
 
                 .requestMatchers("/bebcalientes/**").hasRole("OPERADOR_BEBIDAS_CALIENTES")
@@ -65,11 +73,27 @@ public class SecurityConfig {
                 .invalidSessionUrl("/login?error")
                 .sessionFixation(sf -> sf.migrateSession())
                 .maximumSessions(1)
+                    .sessionRegistry(sessionRegistry())
                     .maxSessionsPreventsLogin(false)
                     .expiredUrl("/login?expired")
             );
 
         return http.build();
+    }
+
+    /**
+     * Registro de sesiones: permite cerrar la sesion de un usuario cuando se
+     * borra o se le cambia el rol o la contrasena (ver UsuariosController).
+     */
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Avisa al registro cuando una sesion termina, para que no se acumulen. */
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 
     @Bean

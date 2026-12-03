@@ -12,7 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -329,138 +328,9 @@ public class ProcedimientosAlmacenadosController {
 	    
 
 
-	    // ═════════════════════════════════════════════════════════════════════════
-	    //  GESTIÓN DE USUARIOS
-	    // ═════════════════════════════════════════════════════════════════════════
+	    // La gestion de usuarios (/admin/GestionUsuarios, /api/usuarios, /api/roles)
+	    // vive en UsuariosController.
 
-	    // ── Vista HTML ────────────────────────────────────────────────────────────
-	    @GetMapping("/admin/usuarios")
-	    public String vistaGestionUsuarios(Model model, HttpSession session) {
-	        if (session.getAttribute("nombreUsuario") == null) return "redirect:/login";
-	        model.addAttribute("nombreUsuario", session.getAttribute("nombreUsuario"));
-	        model.addAttribute("nombreNegocio", session.getAttribute("nombreNegocio"));
-	        return "admin/GestionUsuarios";   // → templates/admin/GestionUsuarios.html
-	    }
-
-
-	    // ── GET /api/usuarios  →  lista todos ─────────────────────────────────────
-	    @GetMapping("/api/usuarios")
-	    @ResponseBody
-	    public ResponseEntity<List<Map<String, Object>>> listarUsuarios() {
-	        List<Map<String, Object>> lista = procedimientosAlmacenados.spListarUsuarios();
-	        return ResponseEntity.ok(lista);
-	    }
-
-
-	    // ── GET /api/usuarios/{id}  →  obtener uno (sin password) ────────────────
-	    @GetMapping("/api/usuarios/{id}")
-	    @ResponseBody
-	    public ResponseEntity<Map<String, Object>> obtenerUsuario(
-	            @PathVariable("id") Integer id) {
-
-	        Map<String, Object> usuario = procedimientosAlmacenados.spObtenerUsuarioPorId(id);
-
-	        if (usuario == null) {
-	            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-	                    .body(Map.of("mensaje", "Usuario no encontrado"));
-	        }
-	        return ResponseEntity.ok(usuario);
-	    }
-
-
-	    // ── POST /api/usuarios  →  crear ──────────────────────────────────────────
-	    @PostMapping("/api/usuarios")
-	    @ResponseBody
-	    public ResponseEntity<Map<String, Object>> crearUsuario(
-	            @RequestParam("username")  String  username,
-	            @RequestParam("password")  String  password,
-	            @RequestParam("telefono")  String  telefono,
-	            @RequestParam("id_rol")    Integer idRol) {
-
-	        Map<String, Object> respuesta = procedimientosAlmacenados
-	                .spCrearUsuario(username, password, telefono, idRol);
-
-	        int resultado = (int) respuesta.get("resultado");
-
-	        if (resultado == 0) {
-	            return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
-	        } else if (resultado == 1 || resultado == 2) {
-	            // username o email duplicado → 409 Conflict
-	            return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
-	        } else {
-	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(respuesta);
-	        }
-	    }
-
-
-	    // ── PUT /api/usuarios/{id}  →  editar ────────────────────────────────────
-	    @PutMapping("/api/usuarios/{id}")
-	    @ResponseBody
-	    public ResponseEntity<Map<String, Object>> editarUsuario(
-	            @PathVariable("id")                          Integer id,
-	            @RequestParam("username")                    String  username,
-	            @RequestParam(value = "password", required = false) String  password,
-	            @RequestParam("telefono")                    String  telefono,
-	            @RequestParam("id_rol")                      Integer idRol) {
-
-	        Map<String, Object> respuesta = procedimientosAlmacenados
-	                .spEditarUsuario(id, username, password, telefono, idRol);
-
-	        int resultado = (int) respuesta.get("resultado");
-
-	        if (resultado == 0) {
-	            return ResponseEntity.ok(respuesta);
-	        } else if (resultado == 1 || resultado == 2) {
-	            return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
-	        } else {
-	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(respuesta);
-	        }
-	    }
-
-
-	    // ── DELETE /api/usuarios/{id}  →  eliminar ────────────────────────────────
-	    @DeleteMapping("/api/usuarios/{id}")
-	    @ResponseBody
-	    public ResponseEntity<Map<String, Object>> eliminarUsuario(
-	            @PathVariable("id") Integer id) {
-
-	        Map<String, Object> respuesta = procedimientosAlmacenados.spEliminarUsuario(id);
-	        int resultado = (int) respuesta.get("resultado");
-
-	        if (resultado == 0) {
-	            return ResponseEntity.ok(respuesta);
-	        } else if (resultado == 3) {
-	            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(respuesta);
-	        } else {
-	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(respuesta);
-	        }
-	    }
-
-
-	    // ── GET /api/roles  →  catálogo de roles ─────────────────────────────────
-	    //  (el JS del frontend lo llama para poblar el <select>)
-	    @GetMapping("/api/roles")
-	    @ResponseBody
-	    public ResponseEntity<List<Map<String, Object>>> listarRoles() {
-	        List<Map<String, Object>> roles = procedimientosAlmacenados.obtenerRoles();
-	        return ResponseEntity.ok(roles);
-	    }
-
-
-	    // ── GET /api/usuarios/verificar-username  →  disponibilidad ──────────────
-	    //  Uso desde JS: /api/usuarios/verificar-username?username=jgarcia&idExcluir=0
-	    @GetMapping("/api/usuarios/verificar-username")
-	    @ResponseBody
-	    public ResponseEntity<Map<String, Object>> verificarUsername(
-	            @RequestParam("username")              String  username,
-	            @RequestParam(value = "idExcluir", defaultValue = "0") Integer idExcluir) {
-
-	        boolean disponible = procedimientosAlmacenados.spVerificarUsername(username, idExcluir);
-	        return ResponseEntity.ok(Map.of("disponible", disponible));
-	    }
-	    
-	    
-	    
 	 // ════════════════════════════════════════════════════════════════════════════
 	//  AGREGAR A ProcedimientosAlmacenadosController.java
 	// ════════════════════════════════════════════════════════════════════════════
@@ -501,6 +371,8 @@ public class ProcedimientosAlmacenadosController {
 	            // Limpiar contadores de intentos
 	            session.removeAttribute("accesoIntentos");
 	            session.removeAttribute("accesoBloqueadoHasta");
+	            // El modulo revisa esta marca en el servidor (ver AccesoModulo).
+	            com.icaro.coffeeapp.security.AccesoModulo.conceder(session, modulo);
 
 	            // Determinar ruta de redirección según módulo
 	            String redirect = switch (modulo.toLowerCase()) {
@@ -553,11 +425,6 @@ public class ProcedimientosAlmacenadosController {
 	    
 	    
 	    
-	    @GetMapping("/util/generarHash")
-	    @ResponseBody
-	    public String generarHash(@RequestParam String pass) {
-	        return new BCryptPasswordEncoder().encode(pass);
-	    }
 	    
 	    
 	    

@@ -542,3 +542,12 @@ body {
     .gu-pagination   { justify-content: center; padding: 12px 16px; }
     .gu-info-bar     { padding: 12px 14px; }
 }
+
+/* Tu propio usuario: marca y sin botón de borrar */
+.gu-tu {
+  margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+  background: var(--crema-2); color: var(--cafe-deep);
+  font-size: .68rem; font-weight: 700; letter-spacing: .03em;
+}
+.gu-action-btn:disabled { opacity: .35; cursor: not-allowed; transform: none !important; }
+.gu-field-hint { display: block; margin-top: 4px; font-size: .74rem; color: var(--text-muted, #8A7060); }

@@ -110,11 +110,7 @@ public class OrdenesController {
 
     
     
-    @GetMapping("/admin/GestionUsuarios")
-    public String mostrarGestionUsuarios(Model model) {
-
-        return "admin/GestionUsuarios"; 
-    }
+    // /admin/GestionUsuarios vive en UsuariosController (exige la contrasena maestra).
     
     
     
