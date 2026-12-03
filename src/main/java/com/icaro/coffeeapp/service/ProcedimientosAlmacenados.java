@@ -842,9 +842,9 @@ public class ProcedimientosAlmacenados {
 
     private List<Map<String, Object>> ejecutarSpRecetas(
             int tipoProceso, Integer idProducto, Integer idInsumo,
-            BigDecimal cantidadRequerida, Integer idProductoInsumo) {
+            BigDecimal cantidadRequerida, Integer idProductoInsumo, String aplica) {
 
-        final String SQL = "{CALL sp_gestion_recetas(?,?,?,?,?)}";
+        final String SQL = "{CALL sp_gestion_recetas(?,?,?,?,?,?)}";
         try (Connection conn = conexionJDBC.getConexion2();
              CallableStatement cs = conn.prepareCall(SQL)) {
 
@@ -853,6 +853,8 @@ public class ProcedimientosAlmacenados {
             setIntOrNull(cs, 3, idInsumo);
             setBdOrNull (cs, 4, cantidadRequerida);
             setIntOrNull(cs, 5, idProductoInsumo);
+            // SIEMPRE / LLEVAR / AQUI (solo recetas de producto); null = sin cambio.
+            if (aplica == null) cs.setNull(6, java.sql.Types.VARCHAR); else cs.setString(6, aplica);
 
             try (ResultSet rs = cs.executeQuery()) {
                 return mapResultSet(rs);
@@ -866,10 +868,10 @@ public class ProcedimientosAlmacenados {
 
     private Map<String, Object> ejecutarSpRecetasEscritura(
             int tipoProceso, Integer idProducto, Integer idInsumo,
-            BigDecimal cantidadRequerida, Integer idProductoInsumo) {
+            BigDecimal cantidadRequerida, Integer idProductoInsumo, String aplica) {
 
         List<Map<String, Object>> rows = ejecutarSpRecetas(
-                tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo);
+                tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo, aplica);
         if (!rows.isEmpty()) return rows.get(0);
         return Map.of("resultado", -1, "mensaje", "Sin respuesta del servidor");
     }
@@ -899,13 +901,13 @@ public class ProcedimientosAlmacenados {
     public List<Map<String, Object>> spRecetasGestionar(
             int tipoProceso, Integer idProducto, Integer idInsumo,
             BigDecimal cantidadRequerida, Integer idProductoInsumo) {
-        return ejecutarSpRecetas(tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo);
+        return ejecutarSpRecetas(tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo, null);
     }
 
     public Map<String, Object> spRecetasGestionarEscritura(
             int tipoProceso, Integer idProducto, Integer idInsumo,
-            BigDecimal cantidadRequerida, Integer idProductoInsumo) {
-        return ejecutarSpRecetasEscritura(tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo);
+            BigDecimal cantidadRequerida, Integer idProductoInsumo, String aplica) {
+        return ejecutarSpRecetasEscritura(tipoProceso, idProducto, idInsumo, cantidadRequerida, idProductoInsumo, aplica);
     }
 
     // ════════════════════════════════════════════════════════
@@ -953,38 +955,38 @@ public class ProcedimientosAlmacenados {
     // ════════════════════════════════════════════════════════
 
     public List<Map<String, Object>> spListarRecetaProducto(Integer idProducto) {
-        return ejecutarSpRecetas(1, idProducto, null, null, null);
+        return ejecutarSpRecetas(1, idProducto, null, null, null, null);
     }
     public Map<String, Object> spAgregarInsumoReceta(Integer idProducto,
             Integer idInsumo, BigDecimal cantidadRequerida) {
-        return ejecutarSpRecetasEscritura(2, idProducto, idInsumo, cantidadRequerida, null);
+        return ejecutarSpRecetasEscritura(2, idProducto, idInsumo, cantidadRequerida, null, null);
     }
     public Map<String, Object> spEditarCantidadReceta(Integer idProductoInsumo,
             BigDecimal cantidadRequerida) {
-        return ejecutarSpRecetasEscritura(3, null, null, cantidadRequerida, idProductoInsumo);
+        return ejecutarSpRecetasEscritura(3, null, null, cantidadRequerida, idProductoInsumo, null);
     }
     public Map<String, Object> spEliminarInsumoReceta(Integer idProductoInsumo) {
-        return ejecutarSpRecetasEscritura(4, null, null, null, idProductoInsumo);
+        return ejecutarSpRecetasEscritura(4, null, null, null, idProductoInsumo, null);
     }
     public List<Map<String, Object>> spListarProductosConReceta() {
-        return ejecutarSpRecetas(5, null, null, null, null);
+        return ejecutarSpRecetas(5, null, null, null, null, null);
     }
     public List<Map<String, Object>> spListarOpcionesConReceta() {
-        return ejecutarSpRecetas(10, null, null, null, null);
+        return ejecutarSpRecetas(10, null, null, null, null, null);
     }
     public List<Map<String, Object>> spListarRecetaOpcion(Integer idSubcategoriaOpcion) {
-        return ejecutarSpRecetas(6, idSubcategoriaOpcion, null, null, null);
+        return ejecutarSpRecetas(6, idSubcategoriaOpcion, null, null, null, null);
     }
     public Map<String, Object> spAgregarInsumoRecetaOpcion(Integer idSubcategoriaOpcion,
             Integer idInsumo, BigDecimal cantidadRequerida) {
-        return ejecutarSpRecetasEscritura(7, idSubcategoriaOpcion, idInsumo, cantidadRequerida, null);
+        return ejecutarSpRecetasEscritura(7, idSubcategoriaOpcion, idInsumo, cantidadRequerida, null, null);
     }
     public Map<String, Object> spEditarCantidadRecetaOpcion(Integer idOpcionInsumo,
             BigDecimal cantidadRequerida) {
-        return ejecutarSpRecetasEscritura(8, null, null, cantidadRequerida, idOpcionInsumo);
+        return ejecutarSpRecetasEscritura(8, null, null, cantidadRequerida, idOpcionInsumo, null);
     }
     public Map<String, Object> spEliminarInsumoRecetaOpcion(Integer idOpcionInsumo) {
-        return ejecutarSpRecetasEscritura(9, null, null, null, idOpcionInsumo);
+        return ejecutarSpRecetasEscritura(9, null, null, null, idOpcionInsumo, null);
     }
 
     // ════════════════════════════════════════════════════════

@@ -320,6 +320,28 @@
                     </div>
                     <div class="form-text" id="lineaAyuda">La cantidad va en la unidad del insumo.</div>
                 </div>
+                <fieldset class="aplica-campo" id="grupoLineaAplica">
+                    <legend class="form-label">¿Cuándo se descuenta?</legend>
+                    <div class="aplica-ops">
+                        <label class="aplica-op">
+                            <input type="radio" name="lineaAplica" value="SIEMPRE" checked>
+                            <span><b>Siempre</b><small>Lo lleva el producto: café, leche, el pastel.</small></span>
+                        </label>
+                        <label class="aplica-op aplica-op--llevar">
+                            <input type="radio" name="lineaAplica" value="LLEVAR">
+                            <span><b><i class="bi bi-bag" aria-hidden="true"></i> Solo para llevar</b><small>Vaso, tapa, domo, bolsa, cuchara desechable.</small></span>
+                        </label>
+                        <label class="aplica-op aplica-op--aqui">
+                            <input type="radio" name="lineaAplica" value="AQUI">
+                            <span><b><i class="bi bi-cup-hot" aria-hidden="true"></i> Solo para comer aquí</b><small>Lo que solo se gasta en mesa.</small></span>
+                        </label>
+                    </div>
+                    <div class="form-text" id="lineaAplicaAyuda">Para llevar o para comer aquí lo marca la orden al tomarla.</div>
+                </fieldset>
+                <div class="form-check aplica-todas" id="grupoLineaTodas" hidden>
+                    <input class="form-check-input" type="checkbox" id="lineaTodas">
+                    <label class="form-check-label" for="lineaTodas" id="lineaTodasLabel">Usar lo mismo en las otras recetas</label>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-inv btn-inv--suave" data-bs-dismiss="modal">Cancelar</button>

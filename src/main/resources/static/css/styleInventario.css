@@ -625,6 +625,75 @@ body {
 }
 .linea__cant small { font-weight: 500; color: var(--rincon-texto-suave); margin-left: 3px; }
 
+/* Para llevar / para comer aquí: mismos colores que la toma de orden
+   (tc-llevar azul, tc-aqui café). */
+.inv-segmento--sm .inv-segmento__op { min-height: 32px; padding: 0 12px; font-size: .78rem; }
+.vista-consumo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+.vista-consumo__txt { font-size: .78rem; font-weight: 600; color: var(--rincon-texto-suave); }
+.vista-consumo [data-vista="LLEVAR"].activo { color: #34479E; }
+.pista-consumo {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: .78rem;
+    color: var(--rincon-texto-suave);
+}
+.pista-consumo i { margin-top: 1px; }
+
+.aplica {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .68rem;
+    font-weight: 600;
+    vertical-align: 1px;
+    white-space: nowrap;
+}
+.aplica--llevar { background: rgba(52, 71, 158, .1); color: #34479E; }
+.aplica--aqui   { background: rgba(92, 51, 23, .1);  color: #5C3317; }
+.linea--fuera .linea__nombre,
+.linea--fuera .linea__cant { opacity: .45; }
+.linea--fuera .linea__cant { text-decoration: line-through; }
+
+.aplica-campo { margin-top: 16px; }
+.aplica-ops { display: grid; gap: 8px; }
+.aplica-op {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border: 1px solid var(--inv-linea);
+    border-radius: var(--rincon-radio-sm);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+}
+.aplica-op input { margin-top: 4px; accent-color: var(--rincon-cafe-deep); }
+.aplica-op b { display: block; font-size: .86rem; color: var(--rincon-cafe-deep); }
+.aplica-op small { display: block; font-size: .74rem; color: var(--rincon-texto-suave); }
+.aplica-op:has(input:checked) { border-color: var(--rincon-cafe-dark); background: var(--inv-crema); }
+.aplica-op--llevar:has(input:checked) { border-color: #34479E; background: rgba(52, 71, 158, .05); }
+.aplica-op--llevar input { accent-color: #34479E; }
+.aplica-op--llevar b { color: #34479E; }
+.aplica-op:has(input:focus-visible) { outline: 2px solid var(--rincon-cafe-mid); outline-offset: 2px; }
+.aplica-op--bloqueada { opacity: .45; cursor: not-allowed; }
+.aplica-todas {
+    margin-top: 14px;
+    padding: 10px 12px 10px 36px;
+    border-radius: var(--rincon-radio-sm);
+    background: var(--inv-avena);
+    font-size: .84rem;
+}
+
 /* ══ MOVIMIENTOS ════════════════════════════════════════════════ */
 .inv-tabla--log td { font-size: .84rem; }
 .fila-dia td {

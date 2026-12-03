@@ -83,7 +83,7 @@ const estado = {
     insumos: [], categorias: [], unidades: [], desactivados: [],
     filtroEstado: "todos", filtroCat: "todas", busqueda: "",
     nivelesAnimados: false,
-    recetas: { modo: "productos", productos: null, extras: null, sel: null, lineas: [], soloSin: false, busqueda: "" },
+    recetas: { modo: "productos", productos: null, extras: null, sel: null, lineas: [], soloSin: false, busqueda: "", vista: "LLEVAR" },
     log: { filas: [], tipo: "todos", busqueda: "", cargado: false },
 };
 
@@ -715,6 +715,17 @@ async function cargarDetalle(destacar = null) {
     }
 }
 
+// Cuándo se descuenta cada línea (solo recetas de producto; los extras
+// siempre descuentan). El tipo de consumo lo marca la orden.
+const APLICA = {
+    SIEMPRE: { corto: "Siempre",          largo: "Siempre" },
+    LLEVAR:  { corto: "Solo para llevar", largo: "Solo para llevar",     icono: "bi-bag" },
+    AQUI:    { corto: "Solo aquí",        largo: "Solo para comer aquí", icono: "bi-cup-hot" },
+};
+const VISTA = { LLEVAR: "para llevar", AQUI: "para comer aquí" };
+const aplicaDe = (l) => (APLICA[String(l.n_aplica || "").toUpperCase()] ? String(l.n_aplica).toUpperCase() : "SIEMPRE");
+const seDescuenta = (l, vista) => { const a = aplicaDe(l); return a === "SIEMPRE" || a === vista; };
+
 // Cuántos se pueden preparar con lo que hay hoy, y qué insumo lo limita.
 function alcance(lineas) {
     let minimo = Infinity, limita = null;
@@ -731,34 +742,64 @@ function pintarDetalle() {
     const m = MODO[R.modo];
     const sel = R.sel;
     const lineas = R.lineas;
-    const a = alcance(lineas);
+    const esProducto = R.modo === "productos";
+    // Hay algo distinto entre llevar y aquí: se muestra el selector.
+    const separa = esProducto && lineas.some((l) => aplicaDe(l) !== "SIEMPRE");
+    const vista = R.vista;
+    const activas = separa ? lineas.filter((l) => seDescuenta(l, vista)) : lineas;
+
     let banner = "";
+    const a = alcance(activas);
     if (a) {
         const tono = a.veces === 0 ? "surtir" : a.veces < 10 ? "bajo" : "";
         const icono = a.veces === 0 ? "bi-exclamation-octagon" : "bi-cup-hot";
+        const caso = separa ? ` ${VISTA[vista]}` : "";
         banner = `<div class="alcanza ${tono ? "alcanza--" + tono : ""}">
             <i class="bi ${icono}" aria-hidden="true"></i>
             <div>${a.veces === 0
-                ? `<b>No alcanza para ninguno</b><small>Falta ${esc(a.limita.insumo)}: hay ${cantidad(a.limita.stock_actual, a.limita.abreviacion)}.</small>`
-                : `Con lo que hay hoy alcanza para <b>${fmt.format(a.veces)}</b>${lineas.length > 1 ? `<small>Lo primero que se acaba: ${esc(a.limita.insumo)}.</small>` : ""}`}
+                ? `<b>No alcanza para ninguno${caso}</b><small>Falta ${esc(a.limita.insumo)}: hay ${cantidad(a.limita.stock_actual, a.limita.abreviacion)}.</small>`
+                : `Con lo que hay hoy alcanza para <b>${fmt.format(a.veces)}</b>${caso}${activas.length > 1 ? `<small>Lo primero que se acaba: ${esc(a.limita.insumo)}.</small>` : ""}`}
             </div></div>`;
+    } else if (separa) {
+        banner = `<div class="alcanza"><i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <div>${esc(VISTA[vista][0].toUpperCase() + VISTA[vista].slice(1))} no se descuenta nada del inventario.</div></div>`;
     }
+
+    const selector = separa
+        ? `<div class="vista-consumo">
+                <span class="vista-consumo__txt" id="vistaConsumoTxt">Ver lo que se descuenta</span>
+                <div class="inv-segmento inv-segmento--sm" role="group" aria-labelledby="vistaConsumoTxt">
+                    ${["LLEVAR", "AQUI"].map((v) => `<button type="button" class="inv-segmento__op ${v === vista ? "activo" : ""}" data-vista="${v}" aria-pressed="${v === vista}">
+                        <i class="bi ${APLICA[v].icono}" aria-hidden="true"></i> ${v === "LLEVAR" ? "Para llevar" : "Para comer aquí"}</button>`).join("")}
+                </div>
+            </div>`
+        : (esProducto && lineas.length
+            ? `<p class="pista-consumo"><i class="bi bi-info-circle" aria-hidden="true"></i>
+                Todo se descuenta igual para llevar y para comer aquí. Si algo solo se usa para llevar (vaso, tapa, domo, bolsa), márcalo con el lápiz.</p>`
+            : "");
 
     const cuerpo = lineas.length
         ? `<ul class="lineas">${lineas.map((l) => {
             const id = l[m.campoLinea];
             const corto = numero(l.stock_actual) < numero(l.cantidad_requerida);
-            return `<li class="linea" data-linea="${esc(id)}">
-                <span class="linea__nombre">${esc(l.insumo)}
-                    <span class="linea__stock ${corto ? "linea__stock--surtir" : ""}">Hay ${cantidad(l.stock_actual, l.abreviacion)}</span></span>
+            const ap = aplicaDe(l);
+            const fuera = separa && !seDescuenta(l, vista);
+            const etiqueta = esProducto && ap !== "SIEMPRE"
+                ? `<span class="aplica aplica--${ap.toLowerCase()}"><i class="bi ${APLICA[ap].icono}" aria-hidden="true"></i>${APLICA[ap].corto}</span>`
+                : "";
+            return `<li class="linea ${fuera ? "linea--fuera" : ""}" data-linea="${esc(id)}">
+                <span class="linea__nombre">${esc(l.insumo)} ${etiqueta}
+                    <span class="linea__stock ${corto && !fuera ? "linea__stock--surtir" : ""}">${fuera
+                        ? `No se descuenta ${VISTA[vista]}`
+                        : `Hay ${cantidad(l.stock_actual, l.abreviacion)}`}</span></span>
                 <span class="linea__cant">${fmt.format(numero(l.cantidad_requerida))}<small>${esc(l.abreviacion)}</small></span>
                 <span class="acciones-fila">
-                    <button class="btn-ic" data-linea-acc="editar" title="Cambiar cantidad" aria-label="Cambiar cantidad de ${esc(l.insumo)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                    <button class="btn-ic" data-linea-acc="editar" title="${esProducto ? "Cambiar cantidad o cuándo se descuenta" : "Cambiar cantidad"}" aria-label="Editar ${esc(l.insumo)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
                     <button class="btn-ic btn-ic--peligro" data-linea-acc="quitar" title="Quitar de la receta" aria-label="Quitar ${esc(l.insumo)}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                 </span>
             </li>`; }).join("")}</ul>`
         : vacio("bi-journal-plus",
-            R.modo === "productos"
+            esProducto
                 ? `${sel.nombre} todavía no tiene receta. Agrega lo que lleva cada uno: por ejemplo café, leche y el vaso.`
                 : `${sel.nombre} todavía no gasta nada del inventario. Agrega lo que lleva cada vez que se pide.`,
             '<button class="btn-inv btn-inv--primario btn-inv--sm" data-agregar-linea>Agregar el primer insumo</button>');
@@ -768,11 +809,13 @@ function pintarDetalle() {
             <div><div class="detalle-eyebrow">${m.eyebrow}</div><h3 class="detalle-titulo">${esc(sel.nombre)}</h3></div>
             ${lineas.length ? '<button class="btn-inv btn-inv--primario btn-inv--sm" data-agregar-linea><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar insumo</button>' : ""}
         </div>
-        ${banner}${cuerpo}`;
+        ${selector}${banner}${cuerpo}`;
 }
 
 $id("detalleReceta").addEventListener("click", (e) => {
     if (e.target.closest("[data-agregar-linea]")) { abrirLinea(); return; }
+    const v = e.target.closest("[data-vista]");
+    if (v) { R.vista = v.dataset.vista; pintarDetalle(); return; }
     const btn = e.target.closest("[data-linea-acc]");
     if (!btn) return;
     const id = btn.closest("[data-linea]").dataset.linea;
@@ -784,6 +827,10 @@ $id("detalleReceta").addEventListener("click", (e) => {
 
 // ── Agregar / editar línea ───────────────────────────────────────
 let lineaEditando = null;
+let usoInsumo = null;          // { idInsumo, total } de sp_gestion_recetas 12
+
+const insumoDeLinea = () => lineaEditando ? String(lineaEditando.id_insumo) : $id("lineaInsumo").value;
+const aplicaElegida = () => document.querySelector('input[name="lineaAplica"]:checked')?.value || "SIEMPRE";
 
 function actualizarSufijoLinea() {
     const ins = lineaEditando ?? estado.insumos.find((r) => String(r.id_insumo) === $id("lineaInsumo").value);
@@ -793,40 +840,107 @@ function actualizarSufijoLinea() {
         : "La cantidad va en la unidad del insumo.";
 }
 
+// Otras líneas del mismo insumo en esta receta (aquí y llevar por separado).
+function otrasLineas(idInsumo) {
+    return R.lineas.filter((l) => String(l.id_insumo) === String(idInsumo)
+        && (!lineaEditando || l[MODO[R.modo].campoLinea] !== lineaEditando[MODO[R.modo].campoLinea]));
+}
+
+// Opciones que no chocan con otra línea del mismo insumo.
+function ajustarOpcionesAplica() {
+    const otras = otrasLineas(insumoDeLinea()).map(aplicaDe);
+    document.querySelectorAll('input[name="lineaAplica"]').forEach((r) => {
+        const choca = otras.length > 0 && (r.value === "SIEMPRE" || otras.includes(r.value));
+        r.disabled = choca;
+        r.closest(".aplica-op").classList.toggle("aplica-op--bloqueada", choca);
+    });
+    const marcada = document.querySelector('input[name="lineaAplica"]:checked');
+    if (!marcada || marcada.disabled) {
+        const libre = document.querySelector('input[name="lineaAplica"]:not(:disabled)');
+        if (libre) libre.checked = true;
+    }
+    $id("lineaAplicaAyuda").textContent = otras.length
+        ? `Ya está en esta receta como «${APLICA[otras[0]].largo.toLowerCase()}». Aquí va la cantidad para el otro caso.`
+        : "Para llevar o para comer aquí lo marca la orden al tomarla.";
+    actualizarTodas();
+}
+
+// "Usar lo mismo en las otras N recetas que llevan ...".
+function actualizarTodas() {
+    const grupo = $id("grupoLineaTodas");
+    const idInsumo = insumoDeLinea();
+    const yaAqui = lineaEditando ? 1 : 0;
+    const otras = usoInsumo && usoInsumo.idInsumo === idInsumo ? usoInsumo.total - yaAqui : 0;
+    const separado = otrasLineas(idInsumo).length > 0;
+    grupo.hidden = R.modo !== "productos" || otras < 1 || separado;
+    if (grupo.hidden) { $id("lineaTodas").checked = false; return; }
+    const ins = lineaEditando?.insumo ?? estado.insumos.find((r) => String(r.id_insumo) === idInsumo)?.n_nombre ?? "este insumo";
+    $id("lineaTodasLabel").innerHTML = `Usar «${esc(APLICA[aplicaElegida()].largo.toLowerCase())}» también en ${otras === 1 ? "la otra receta que lleva" : `las otras <b>${otras}</b> recetas que llevan`} ${esc(ins)}`;
+}
+
+async function cargarUsoInsumo() {
+    const idInsumo = insumoDeLinea();
+    usoInsumo = null;
+    actualizarTodas();
+    if (!idInsumo || R.modo !== "productos") return;
+    try {
+        const filas = await api("GET", URL_REC, { tipoProceso: 12, idInsumo }) || [];
+        if (insumoDeLinea() !== idInsumo) return;
+        usoInsumo = { idInsumo, total: numero(filas[0]?.total) };
+        actualizarTodas();
+    } catch (_) { /* sin el dato solo no se ofrece el cambio masivo */ }
+}
+
 function abrirLinea(linea = null) {
     lineaEditando = linea;
+    usoInsumo = null;
+    const esProducto = R.modo === "productos";
     const f = $id("formLineaReceta");
     f.reset();
     f.querySelectorAll(".is-invalid").forEach((x) => x.classList.remove("is-invalid"));
-    $id("modalLineaTitulo").textContent = linea ? "Cambiar cantidad" : "Agregar insumo";
-    $id("btnGuardarLinea").textContent = linea ? "Guardar cantidad" : "Agregar a la receta";
+    $id("modalLineaTitulo").textContent = linea ? (esProducto ? `Editar ${linea.insumo}` : "Cambiar cantidad") : "Agregar insumo";
+    $id("btnGuardarLinea").textContent = linea ? "Guardar cambios" : "Agregar a la receta";
     $id("grupoLineaInsumo").hidden = !!linea;
+    $id("grupoLineaAplica").hidden = !esProducto;
     $id("lineaPara").textContent = linea ? `${linea.insumo} en ${R.sel.nombre}` : `Para ${R.sel.nombre}`;
-    $id("lineaCantidadLabel").textContent = R.modo === "productos" ? "Cantidad por cada uno" : "Cantidad cada vez que se pide";
+    $id("lineaCantidadLabel").textContent = esProducto ? "Cantidad por cada uno" : "Cantidad cada vez que se pide";
 
     if (!linea) {
-        // Solo los que no están ya en la receta, agrupados por categoría.
-        const ya = new Set(R.lineas.map((l) => String(l.id_insumo)));
+        // Los que no están en la receta, más los que solo están para un
+        // caso (aquí o llevar) y admiten el otro. Agrupados por categoría.
+        const usados = {};
+        R.lineas.forEach((l) => { (usados[l.id_insumo] ??= []).push(aplicaDe(l)); });
+        const admite = (id) => {
+            const u = usados[id];
+            return !u || (esProducto && u.length === 1 && u[0] !== "SIEMPRE");
+        };
         const disponibles = estado.insumos
-            .filter((r) => !ya.has(String(r.id_insumo)))
+            .filter((r) => admite(r.id_insumo))
             .sort((a, b) => String(a.categoria).localeCompare(String(b.categoria), "es") || String(a.n_nombre).localeCompare(String(b.n_nombre), "es"));
         let grupo = null, html = `<option value="">${disponibles.length ? "Elige un insumo" : "Ya están todos en la receta"}</option>`;
         disponibles.forEach((r) => {
             if (r.categoria !== grupo) { html += `${grupo !== null ? "</optgroup>" : ""}<optgroup label="${esc(r.categoria)}">`; grupo = r.categoria; }
-            html += `<option value="${esc(r.id_insumo)}">${esc(r.n_nombre)} (${esc(r.abreviacion)})</option>`;
+            const parcial = usados[r.id_insumo] ? ` · ya está ${APLICA[usados[r.id_insumo][0]].corto.toLowerCase()}` : "";
+            html += `<option value="${esc(r.id_insumo)}">${esc(r.n_nombre)} (${esc(r.abreviacion)})${esc(parcial)}</option>`;
         });
         $id("lineaInsumo").innerHTML = html + (grupo !== null ? "</optgroup>" : "");
     } else {
         $id("lineaCantidad").value = numero(linea.cantidad_requerida);
+        const actual = f.querySelector(`input[name="lineaAplica"][value="${aplicaDe(linea)}"]`);
+        if (actual) actual.checked = true;
     }
     actualizarSufijoLinea();
+    ajustarOpcionesAplica();
+    cargarUsoInsumo();
     modal("modalLineaReceta").show();
 }
-$id("lineaInsumo").addEventListener("change", actualizarSufijoLinea);
+$id("lineaInsumo").addEventListener("change", () => { actualizarSufijoLinea(); ajustarOpcionesAplica(); cargarUsoInsumo(); });
+$id("grupoLineaAplica").addEventListener("change", actualizarTodas);
 
 $id("formLineaReceta").addEventListener("submit", async (e) => {
     e.preventDefault();
     const m = MODO[R.modo];
+    const esProducto = R.modo === "productos";
     const c = numero($id("lineaCantidad").value);
     const idInsumo = $id("lineaInsumo").value;
     const malos = [
@@ -836,23 +950,37 @@ $id("formLineaReceta").addEventListener("submit", async (e) => {
     if (malos.some(Boolean)) { avisar(lineaEditando ? "Escribe una cantidad mayor a 0." : "Elige el insumo y escribe una cantidad mayor a 0.", "advertencia"); return; }
 
     const editando = lineaEditando;
+    const aplica = esProducto ? aplicaElegida() : undefined;
+    const enTodas = esProducto && !$id("grupoLineaTodas").hidden && $id("lineaTodas").checked;
     const datos = editando
         ? { tipoProceso: m.editar, [m.param]: editando[m.campoLinea], cantidadRequerida: c }
         : { tipoProceso: m.alta, idProducto: R.sel.id, idInsumo, cantidadRequerida: c };
+    if (aplica) datos.aplica = aplica;
 
     const liberar = ocupar($id("btnGuardarLinea"), "Guardando…");
     try {
         const resp = await api("POST", URL_REC, datos);
         if (!respuestaOk(resp)) return;
-        modal("modalLineaReceta").hide();
         const nombreInsumo = editando?.insumo ?? estado.insumos.find((r) => String(r.id_insumo) === idInsumo)?.n_nombre ?? "Insumo";
-        avisar(editando ? `Cantidad de «${nombreInsumo}» actualizada.` : `«${nombreInsumo}» agregado a ${R.sel.nombre}.`, "exito");
-        await cargarDetalle(editando ? editando[m.campoLinea] : null);
-        if (!editando) {
-            const nueva = R.lineas.find((l) => String(l.id_insumo) === idInsumo);
+        let aviso = editando ? `«${nombreInsumo}» actualizado en ${R.sel.nombre}.` : `«${nombreInsumo}» agregado a ${R.sel.nombre}.`;
+        if (enTodas) {
+            try {
+                const masivo = await api("POST", URL_REC, { tipoProceso: 11, idInsumo: editando ? editando.id_insumo : idInsumo, aplica });
+                if (masivo && masivo.resultado === 1) aviso = `«${nombreInsumo}»: ${APLICA[aplica].largo.toLowerCase()}. ${masivo.mensaje}`;
+            } catch (xhr) {
+                avisar(mensajeError(xhr, "Se guardó esta receta, pero no se pudo cambiar en las demás."), "advertencia");
+            }
+        }
+        modal("modalLineaReceta").hide();
+        avisar(aviso, "exito");
+        // Si quedó algo "solo aquí" o "solo para llevar", se muestra ese caso.
+        if (aplica && aplica !== "SIEMPRE") R.vista = aplica;
+        await cargarDetalle(editando ? editando[m.campoLinea] : (resp && resp[m.campoLinea]) || null);
+        if (!editando && !(resp && resp[m.campoLinea])) {
+            const nueva = R.lineas.filter((l) => String(l.id_insumo) === idInsumo).pop();
             if (nueva) destellar(`#detalleReceta [data-linea="${nueva[m.campoLinea]}"]`);
         }
-        if (R.modo === "productos") pintarResumen();
+        if (esProducto) pintarResumen();
     } catch (xhr) {
         avisar(mensajeError(xhr, "No se pudo guardar la receta."), "error");
     } finally {

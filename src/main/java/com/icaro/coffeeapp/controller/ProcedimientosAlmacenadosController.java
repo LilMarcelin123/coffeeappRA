@@ -565,6 +565,7 @@ public class ProcedimientosAlmacenadosController {
 	     *   5  → lista productos con receta
 	     *   6  → receta de una opción/extra   (idProducto = id_subcategoria_opcion)
 	     *   10 → lista opciones/extras con receta
+	     *   12 → en cuántas recetas está un insumo (idInsumo)
 	     */
 	    @GetMapping("/admin/inventario/recetas")
 	    @ResponseBody
@@ -596,6 +597,9 @@ public class ProcedimientosAlmacenadosController {
 	     *   7  → agregar insumo a receta de opción/extra
 	     *   8  → editar cantidad en receta de opción
 	     *   9  → eliminar insumo de receta de opción
+	     *   11 → cambiar "aplica" en todas las recetas de un insumo (idInsumo, aplica)
+	     *
+	     * aplica (2, 3, 11): SIEMPRE | LLEVAR | AQUI. En 3, sin aplica conserva el actual.
 	     *
 	     * Nota: el JS reutiliza los mismos parámetros para producto y opción.
 	     *   - Para opciones, "idProductoInsumo" se mapea a idOpcionInsumo en el SP.
@@ -609,26 +613,39 @@ public class ProcedimientosAlmacenadosController {
 	            @RequestParam(value = "idInsumo",         required = false) Integer    idInsumo,
 	            @RequestParam(value = "cantidadRequerida",required = false) BigDecimal cantidadRequerida,
 	            @RequestParam(value = "idProductoInsumo", required = false) Integer    idProductoInsumo,
-	            @RequestParam(value = "idOpcionInsumo",   required = false) Integer    idOpcionInsumo) {
+	            @RequestParam(value = "idOpcionInsumo",   required = false) Integer    idOpcionInsumo,
+	            @RequestParam(value = "aplica",           required = false) String     aplica) {
 
 	        if (!RECETA_ESCRITURA.contains(tipoProceso)) {
 	            return ResponseEntity.badRequest().body(Map.of("resultado", -1, "mensaje", "Proceso no permitido"));
 	        }
+
+	        // Cuando se descuenta la linea: siempre, solo para llevar o solo aqui.
+	        // Solo aplica a recetas de producto (2, 3) y al cambio masivo (11).
+	        String aplicaNorm = (aplica == null || aplica.isBlank()) ? null : aplica.trim().toUpperCase();
+	        if (aplicaNorm != null && !RECETA_APLICA.contains(aplicaNorm)) {
+	            return ResponseEntity.badRequest().body(Map.of("resultado", -1, "mensaje", "Elige siempre, para llevar o para comer aquí."));
+	        }
+	        if (tipoProceso == 11 && (idInsumo == null || aplicaNorm == null)) {
+	            return ResponseEntity.badRequest().body(Map.of("resultado", -1, "mensaje", "Falta el insumo o cuándo se descuenta."));
+	        }
+	        if (!Set.of(2, 3, 11).contains(tipoProceso)) aplicaNorm = null;
 
 	        // Para procesos 7-9 (extras), el JS envía idOpcionInsumo.
 	        // Lo unificamos en idProductoInsumo para que el SP lo reciba en param 5.
 	        Integer idItem = (idProductoInsumo != null) ? idProductoInsumo : idOpcionInsumo;
 
 	        Map<String, Object> resultado = procedimientosAlmacenados.spRecetasGestionarEscritura(
-	                tipoProceso, idProducto, idInsumo, cantidadRequerida, idItem);
+	                tipoProceso, idProducto, idInsumo, cantidadRequerida, idItem, aplicaNorm);
 
 	        return ResponseEntity.status(statusInventario(resultado)).body(resultado);
 	    }
 
 	    private static final Set<Integer> INV_LECTURA      = Set.of(1, 6, 7, 10, 14);
 	    private static final Set<Integer> INV_ESCRITURA    = Set.of(2, 3, 4, 5, 8, 9, 11, 12);
-	    private static final Set<Integer> RECETA_LECTURA   = Set.of(1, 5, 6, 10);
-	    private static final Set<Integer> RECETA_ESCRITURA = Set.of(2, 3, 4, 7, 8, 9);
+	    private static final Set<Integer> RECETA_LECTURA   = Set.of(1, 5, 6, 10, 12);
+	    private static final Set<Integer> RECETA_ESCRITURA = Set.of(2, 3, 4, 7, 8, 9, 11);
+	    private static final Set<String>  RECETA_APLICA    = Set.of("SIEMPRE", "LLEVAR", "AQUI");
 
 	    /**
 	     * 1 = hecho, 0 = aviso (ya existe): 200.
