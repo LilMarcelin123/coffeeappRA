@@ -13,27 +13,29 @@
 <main class="gestion-main">
 
     <!-- ── Pestañas ───────────────────────────────────────── -->
-    <nav class="periodo vidrio per-nav" aria-label="Secciones de Personal">
-        <div class="periodo__chips" role="tablist" id="pestanas">
-            <button type="button" class="chip is-activo" role="tab" aria-selected="true"
+    <nav class="vidrio per-nav" aria-label="Secciones de Personal">
+        <div class="per-tabs" role="tablist" id="pestanas">
+            <span class="per-tabs__indicador" id="tabIndicador" aria-hidden="true"></span>
+            <button type="button" class="per-tab is-activo" role="tab" aria-selected="true"
                     aria-controls="panelSemana" id="tabSemana" data-panel="panelSemana">
-                <span>Semana</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false"
+                <i class="bi bi-calendar-week" aria-hidden="true"></i><span>Semana</span>
+                <b class="per-tab__cuenta" id="cuentaSemana" hidden></b></button>
+            <button type="button" class="per-tab" role="tab" aria-selected="false" tabindex="-1"
                     aria-controls="panelTareas" id="tabTareas" data-panel="panelTareas">
-                <span>Tareas</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false"
+                <i class="bi bi-list-check" aria-hidden="true"></i><span>Tareas</span>
+                <b class="per-tab__cuenta" id="cuentaTareas" hidden></b></button>
+            <button type="button" class="per-tab" role="tab" aria-selected="false" tabindex="-1"
                     aria-controls="panelProducto" id="tabProducto" data-panel="panelProducto">
-                <span>Producto gratis</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false"
+                <i class="bi bi-cup-hot" aria-hidden="true"></i><span>Producto gratis</span>
+                <b class="per-tab__cuenta" id="cuentaProducto" hidden></b></button>
+            <button type="button" class="per-tab" role="tab" aria-selected="false" tabindex="-1"
                     aria-controls="panelChecadas" id="tabChecadas" data-panel="panelChecadas">
-                <span>Checadas</span></button>
+                <i class="bi bi-fingerprint" aria-hidden="true"></i><span>Checadas</span></button>
         </div>
-        <a th:href="@{/admin/gestion}" class="volver">
-            <i class="bi bi-arrow-left"></i> <span>Volver al módulo</span>
+        <a th:href="@{/admin/gestion}" class="volver per-volver" aria-label="Volver al módulo">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> <span>Volver al módulo</span>
         </a>
     </nav>
-
-    <p class="per-aviso" id="aviso" role="status" aria-live="polite" hidden></p>
 
     <!-- ══ Semana ═════════════════════════════════════════════ -->
     <section class="bloque vidrio per-panel" id="panelSemana" role="tabpanel" aria-labelledby="tabSemana">
@@ -68,7 +70,10 @@
         <div class="per-tabla-envoltura">
             <table class="per-planner" id="planner">
                 <thead id="plannerCabeza"></thead>
-                <tbody id="plannerCuerpo"></tbody>
+                <tbody id="plannerCuerpo">
+                    <tr><th><span class="g-esqueleto" style="height:40px"></span></th><td colspan="7"><span class="g-esqueleto" style="height:66px"></span></td></tr>
+                    <tr><th><span class="g-esqueleto" style="height:40px"></span></th><td colspan="7"><span class="g-esqueleto" style="height:66px"></span></td></tr>
+                </tbody>
             </table>
         </div>
         <p class="mensaje-vacio" id="plannerVacio" hidden>
@@ -168,8 +173,8 @@
                 <div>
                     <h2 class="bloque__titulo">Qué se puede tomar</h2>
                     <p class="bloque__bajada">
-                        Todo viene permitido. Quita la palomita a lo que no se puede tomar gratis
-                        y guarda. Uno por persona a la semana (lunes a domingo).
+                        Todo viene permitido. Apaga lo que no se puede tomar gratis y guarda.
+                        Uno por persona a la semana (lunes a domingo).
                     </p>
                 </div>
             </div>
@@ -271,7 +276,7 @@
         </div>
 
         <div class="per-tabla-envoltura">
-            <table class="per-tabla">
+            <table class="per-tabla per-tabla--tarjetas">
                 <thead>
                     <tr><th>Día</th><th>Persona</th><th>Movimiento</th><th>Hora</th><th>Quién la puso</th><th>Nota</th><th></th></tr>
                 </thead>
@@ -381,6 +386,8 @@
         </div>
     </form>
 </dialog>
+
+<p class="g-aviso" id="aviso" role="status" aria-live="polite" hidden></p>
 
 <footer th:replace="~{admin/gestion/fragmentos :: pie}"></footer>
 

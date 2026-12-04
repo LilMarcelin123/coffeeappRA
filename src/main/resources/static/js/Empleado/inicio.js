@@ -5,13 +5,17 @@
 // Una sola consulta (/empleado/datos) pinta todo. Cada accion
 // (checar, palomear, tomar producto) vuelve a pedirla al terminar,
 // asi la pantalla siempre muestra lo que dice la base y no lo que el
-// navegador supone.
+// navegador supone. Palomear responde al instante y, si el servidor
+// no lo acepta, se regresa como estaba.
 //
 // El dia de negocio lo decide el servidor; aqui nunca se deduce de
-// la hora del celular.
+// la hora del celular. El reloj de la tarjeta es solo de referencia.
 // ================================================================
 
+import { crearAviso, entrada, vibrar, sinMovimiento } from '../Gestion/movimiento.js';
+
 const $ = (id) => document.getElementById(id);
+const avisar = crearAviso($('aviso'));
 
 const DIAS  = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -31,6 +35,7 @@ const estado = {
     productos: null,      // se piden la primera vez que se abre el buscador
     elegido: null,
     sellarAlPintar: false,
+    pintado: new Set(),   // listas que ya hicieron su entrada
 };
 
 // ── Utilidades ──────────────────────────────────────────────────
@@ -60,14 +65,14 @@ function sinAcentos(t) {
     return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-let avisoTimer = null;
-function avisar(texto, esError = false) {
-    const el = $('aviso');
-    el.textContent = texto;
-    el.classList.toggle('is-error', esError);
-    el.hidden = false;
-    clearTimeout(avisoTimer);
-    avisoTimer = setTimeout(() => { el.hidden = true; }, esError ? 7000 : 4000);
+/** Pinta una lista y, solo la primera vez, la hace entrar escalonada. */
+function pintarLista(id, html) {
+    const el = $(id);
+    el.innerHTML = html;
+    if (!estado.pintado.has(id)) {
+        estado.pintado.add(id);
+        entrada(el);
+    }
 }
 
 /**
@@ -116,6 +121,33 @@ function pintar() {
     pintarFaltas();
 }
 
+// ── Reloj y "llevas" ────────────────────────────────────────────
+
+function minutosDe(hhmm) {
+    const [h, m] = String(hhmm || '').split(':').map(Number);
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+}
+
+function tic() {
+    const ahora = new Date();
+    $('relojHora').textContent = String(ahora.getHours()).padStart(2, '0');
+    $('relojMin').textContent = String(ahora.getMinutes()).padStart(2, '0');
+
+    // Tiempo en turno desde la ultima entrada abierta (a lo mucho 20 h).
+    const el = $('llevas');
+    const checadas = (estado.datos && estado.datos.checadas) || [];
+    const ultima = checadas[checadas.length - 1];
+    const desde = ultima && ultima.n_tipo === 'ENTRADA' ? minutosDe(ultima.h_hora) : null;
+    if (desde === null) { el.hidden = true; return; }
+    let dif = ahora.getHours() * 60 + ahora.getMinutes() - desde;
+    if (dif < 0) dif += 24 * 60;                 // entro antes de medianoche
+    if (dif > 20 * 60) { el.hidden = true; return; }
+    const h = Math.floor(dif / 60);
+    const m = dif % 60;
+    el.innerHTML = `Llevas <b>${h ? `${h} h ` : ''}${m} min</b> en turno`;
+    el.hidden = false;
+}
+
 // ── Hoy y checada ───────────────────────────────────────────────
 
 function diaDeHoy() {
@@ -139,29 +171,62 @@ function pintarHoy() {
     const sigue = ultima && ultima.n_tipo === 'ENTRADA' ? 'SALIDA' : 'ENTRADA';
 
     const btn = $('btnChecar');
-    btn.dataset.tipo = sigue;
+    if (!btn.classList.contains('is-listo')) {
+        btn.dataset.tipo = sigue;
+        $('btnChecarTexto').textContent = sigue === 'ENTRADA' ? 'Checar entrada' : 'Checar salida';
+        $('btnChecarIcono').className = `bi ${sigue === 'ENTRADA' ? 'bi-fingerprint' : 'bi-box-arrow-right'}`;
+    }
     btn.disabled = false;
-    $('btnChecarTexto').textContent = sigue === 'ENTRADA' ? 'Checar entrada' : 'Checar salida';
-    $('tituloHoy').textContent = ultima && ultima.n_tipo === 'ENTRADA'
-        ? `Entraste a las ${ultima.h_hora}`
-        : (checadas.length ? 'Ya checaste tu salida' : 'Tu turno de hoy');
+
+    let titulo = 'Tu turno de hoy';
+    if (ultima && ultima.n_tipo === 'ENTRADA') titulo = `Entraste a las ${ultima.h_hora}`;
+    else if (ultima) titulo = `Saliste a las ${ultima.h_hora}`;
+    else if (est === 'DESCANSA') titulo = 'Que descanses';
+    $('tituloHoy').textContent = titulo;
 
     $('checadasHoy').innerHTML = checadas.map((c) => `
         <li><i class="bi ${c.n_tipo === 'ENTRADA' ? 'bi-box-arrow-in-right' : 'bi-box-arrow-right'}" aria-hidden="true"></i>
             ${c.n_tipo === 'ENTRADA' ? 'Entrada' : 'Salida'} <b>${esc(c.h_hora)}</b></li>`).join('');
+    tic();
 }
 
-async function checar() {
+function onda(boton, ev) {
+    if (sinMovimiento()) return;
+    const r = boton.getBoundingClientRect();
+    const o = document.createElement('span');
+    o.className = 'emp-onda';
+    o.style.left = `${(ev && ev.clientX ? ev.clientX - r.left : r.width / 2)}px`;
+    o.style.top = `${(ev && ev.clientY ? ev.clientY - r.top : r.height / 2)}px`;
+    boton.appendChild(o);
+    o.addEventListener('animationend', () => o.remove(), { once: true });
+}
+
+async function checar(ev) {
     const btn = $('btnChecar');
+    if (btn.disabled) return;
     const tipo = btn.dataset.tipo;
+    onda(btn, ev);
     btn.disabled = true;
+    btn.classList.add('is-esperando');
+    $('btnChecarIcono').className = 'bi bi-arrow-repeat';
     try {
         const r = await pedir('/empleado/checar', { method: 'POST', body: JSON.stringify({ tipo }) });
+        vibrar(30);
+        btn.classList.remove('is-esperando');
+        btn.classList.add('is-listo');
+        $('btnChecarIcono').className = 'bi bi-check-lg';
+        $('btnChecarTexto').textContent = tipo === 'ENTRADA' ? '¡Entrada registrada!' : '¡Salida registrada!';
         avisar(r.mensaje);
+        await cargar();
+        setTimeout(() => {
+            btn.classList.remove('is-listo');
+            pintarHoy();
+        }, 1400);
     } catch (e) {
+        btn.classList.remove('is-esperando');
         if (e.message !== 'sesion') avisar(e.message, true);
+        await cargar();
     }
-    await cargar();
 }
 
 // ── Tareas ──────────────────────────────────────────────────────
@@ -169,16 +234,16 @@ async function checar() {
 function pintarTareas() {
     const tareas = estado.datos.tareas || [];
     const hechas = tareas.filter((t) => Number(t.f_hecha) === 1).length;
-    $('contadorTareas').textContent = tareas.length ? `${hechas} de ${tareas.length}` : '';
+    actualizarAvance(hechas, tareas.length);
 
     if (!tareas.length) {
         const hoy = diaDeHoy();
-        $('listaTareas').innerHTML = `<li><p class="emp-vacio">${
-            hoy && hoy.n_estado === 'TRABAJA' ? 'Hoy no tienes tareas asignadas.' : 'Hoy no tienes tareas.'}</p></li>`;
+        pintarLista('listaTareas', `<li><p class="emp-vacio">${
+            hoy && hoy.n_estado === 'TRABAJA' ? 'Hoy no tienes tareas asignadas.' : 'Hoy no tienes tareas.'}</p></li>`);
         return;
     }
 
-    $('listaTareas').innerHTML = tareas.map((t) => {
+    pintarLista('listaTareas', tareas.map((t) => {
         const hecha = Number(t.f_hecha) === 1;
         return `
         <li>
@@ -191,19 +256,42 @@ function pintarTareas() {
                 </span>
             </button>
         </li>`;
-    }).join('');
+    }).join('') + (hechas === tareas.length
+        ? '<li class="emp-tareas-listas"><i class="bi bi-stars" aria-hidden="true"></i> ¡Todas listas por hoy!</li>'
+        : ''));
+}
+
+function actualizarAvance(hechas, total) {
+    $('contadorTareas').textContent = total ? `${hechas} de ${total}` : '';
+    const barra = $('progresoTareas');
+    barra.hidden = !total;
+    barra.style.setProperty('--avance', total ? `${Math.round((hechas / total) * 100)}%` : '0%');
 }
 
 async function palomear(boton) {
-    const id = boton.dataset.id;
+    const id = Number(boton.dataset.id);
     const hecha = boton.getAttribute('aria-pressed') === 'true';
-    boton.disabled = true;
+
+    // Respuesta inmediata: se marca ya y se confirma con el servidor.
+    boton.setAttribute('aria-pressed', String(!hecha));
+    boton.classList.add('is-enviando');
+    vibrar(12);
+    const tareas = estado.datos.tareas || [];
+    const t = tareas.find((x) => Number(x.id_tarea) === id);
+    if (t) t.f_hecha = hecha ? 0 : 1;
+    actualizarAvance(tareas.filter((x) => Number(x.f_hecha) === 1).length, tareas.length);
+
     try {
-        await pedir(`/empleado/tareas/${id}`, { method: hecha ? 'DELETE' : 'POST' });
+        const r = await pedir(`/empleado/tareas/${id}`, { method: hecha ? 'DELETE' : 'POST' });
+        if (t) t.h_hecha = hecha ? null : (r.h_hecha || null);
+        // Se repinta cuando la palomita termino de dibujarse.
+        setTimeout(pintarTareas, sinMovimiento() ? 0 : 380);
     } catch (e) {
+        boton.setAttribute('aria-pressed', String(hecha));   // se regresa
+        boton.classList.remove('is-enviando');
         if (e.message !== 'sesion') avisar(e.message, true);
+        await cargar();
     }
-    await cargar();
 }
 
 // ── Producto de la semana ───────────────────────────────────────
@@ -214,7 +302,7 @@ function pintarProducto() {
     const cuerpo = $('fichaCuerpo');
 
     if (p) {
-        $('elegir').hidden = true;
+        cerrarElegir(false);
         cuerpo.innerHTML = `
             <p class="emp-ficha__rotulo">Esta semana tomaste</p>
             <p class="emp-ficha__producto">${esc(p.n_producto)}</p>
@@ -222,27 +310,36 @@ function pintarProducto() {
             <span class="emp-ficha__sello">TOMADO</span>`;
         ficha.classList.add('is-tomado');
         ficha.classList.toggle('is-recien', estado.sellarAlPintar);
+        if (estado.sellarAlPintar) vibrar([20, 60, 30]);
         estado.sellarAlPintar = false;
         return;
     }
 
     ficha.classList.remove('is-recien', 'is-tomado');
+    const abierto = $('elegirEnvoltura').classList.contains('is-abierto');
     cuerpo.innerHTML = `
         <p class="emp-ficha__rotulo">Disponible</p>
         <p class="emp-ficha__producto">Tienes un producto gratis esta semana</p>
         <p class="emp-ficha__cuando">Se renueva el lunes.</p>
-        <div><button type="button" class="emp-boton" id="btnElegir">Elegir producto</button></div>`;
+        <div class="emp-ficha__boton" ${abierto ? 'hidden' : ''}>
+            <button type="button" class="emp-boton" id="btnElegir"><i class="bi bi-search" aria-hidden="true"></i> Elegir producto</button>
+        </div>`;
     $('btnElegir').addEventListener('click', abrirElegir);
-    // Si el buscador ya estaba abierto (se recargo a media eleccion), sigue abierto.
-    $('btnElegir').hidden = !$('elegir').hidden;
 }
 
 async function abrirElegir() {
-    $('elegir').hidden = false;
-    $('btnElegir').hidden = true;
-    $('buscarProducto').focus();
+    const env = $('elegirEnvoltura');
+    env.classList.add('is-abierto');
+    $('elegir').inert = false;
+    const b = $('btnElegir');
+    if (b) b.parentElement.hidden = true;
+    // El foco espera a que el panel se abra, para no brincar la pagina.
+    setTimeout(() => $('buscarProducto').focus({ preventScroll: true }), sinMovimiento() ? 0 : 200);
+    env.scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'nearest' });
+
     if (!estado.productos) {
-        $('listaProductos').innerHTML = '<li><p class="emp-vacio">Cargando productos…</p></li>';
+        $('listaProductos').innerHTML = [1, 2, 3].map(() =>
+            '<li style="padding:10px 14px"><span class="g-esqueleto" style="height:30px"></span></li>').join('');
         try {
             estado.productos = await pedir('/empleado/productos');
         } catch (e) {
@@ -251,37 +348,61 @@ async function abrirElegir() {
             return;
         }
     }
-    pintarProductos();
+    pintarProductos(true);
 }
 
-function pintarProductos() {
+function cerrarElegir(enfocar = true) {
+    $('elegirEnvoltura').classList.remove('is-abierto');
+    $('elegir').inert = true;
+    $('confirmar').hidden = true;
+    $('buscarProducto').value = '';
+    estado.elegido = null;
+    const b = $('btnElegir');
+    if (b) {
+        b.parentElement.hidden = false;
+        if (enfocar) b.focus();
+    }
+}
+
+function pintarProductos(animar = false) {
     const q = sinAcentos($('buscarProducto').value.trim());
     const lista = (estado.productos || []).filter((p) =>
         !q || sinAcentos(`${p.n_producto} ${p.n_categoria}`).includes(q));
 
-    $('listaProductos').innerHTML = lista.length
+    const el = $('listaProductos');
+    el.innerHTML = lista.length
         ? lista.slice(0, 80).map((p) => `
             <li>
                 <button type="button" class="emp-producto" data-id="${Number(p.id_producto)}">
-                    <span class="emp-producto__nombre">${esc(p.n_producto)}</span>
-                    <span class="emp-producto__cat">${esc(p.n_categoria)}</span>
+                    <span>
+                        <span class="emp-producto__nombre">${esc(p.n_producto)}</span>
+                        <span class="emp-producto__cat">${esc(p.n_categoria)}</span>
+                    </span>
                 </button>
             </li>`).join('')
         : `<li><p class="emp-vacio">${q ? 'No hay productos con ese nombre.' : 'No hay productos disponibles.'}</p></li>`;
+    if (animar) entrada(el);
 }
 
 function elegir(boton) {
     const id = Number(boton.dataset.id);
     estado.elegido = (estado.productos || []).find((p) => Number(p.id_producto) === id) || null;
     if (!estado.elegido) return;
+    document.querySelectorAll('.emp-producto.is-elegido').forEach((b) => b.classList.remove('is-elegido'));
+    boton.classList.add('is-elegido');
     $('confirmarTexto').textContent = `¿Tomar ${estado.elegido.n_producto}?`;
-    $('confirmar').hidden = false;
-    $('btnTomarProducto').focus();
+    const c = $('confirmar');
+    c.hidden = true;
+    void c.offsetWidth;                // reinicia la entrada
+    c.hidden = false;
+    c.scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'nearest' });
+    $('btnTomarProducto').focus({ preventScroll: true });
 }
 
 function cancelarEleccion() {
     estado.elegido = null;
     $('confirmar').hidden = true;
+    document.querySelectorAll('.emp-producto.is-elegido').forEach((b) => b.classList.remove('is-elegido'));
     $('buscarProducto').focus();
 }
 
@@ -300,11 +421,9 @@ async function tomar() {
         if (e.message !== 'sesion') avisar(e.message, true);
     } finally {
         btn.disabled = false;
-        estado.elegido = null;
-        $('confirmar').hidden = true;
-        $('buscarProducto').value = '';
     }
     await cargar();
+    $('ficha').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'center' });
 }
 
 // ── Semana ──────────────────────────────────────────────────────
@@ -312,7 +431,7 @@ async function tomar() {
 function pintarSemana() {
     const semana = estado.datos.semana || [];
     if (!semana.length) {
-        $('semana').innerHTML = '<li><p class="emp-vacio">Todavía no tienes horario.</p></li>';
+        pintarLista('semana', '<li><p class="emp-vacio">Todavía no tienes horario.</p></li>');
         $('rangoSemana').textContent = '';
         return;
     }
@@ -321,8 +440,9 @@ function pintarSemana() {
     const fin = partes(semana[semana.length - 1].d_fecha);
     $('rangoSemana').textContent = `${ini.dia} ${ini.mes.slice(0, 3)} – ${fin.dia} ${fin.mes.slice(0, 3)}`;
 
-    $('semana').innerHTML = semana.map((d) => {
+    pintarLista('semana', semana.map((d) => {
         const p = partes(d.d_fecha);
+        const esHoy = Number(d.f_hoy) === 1;
         let estadoTexto = ESTADOS[d.n_estado] || d.n_estado;
         let nota = '';
         if (d.n_estado === 'TRABAJA') estadoTexto = 'Trabajas';
@@ -334,28 +454,28 @@ function pintarSemana() {
             : '';
 
         return `
-        <li class="emp-dia ${Number(d.f_hoy) === 1 ? 'is-hoy' : ''}" data-estado="${esc(d.n_estado)}">
+        <li class="emp-dia ${esHoy ? 'is-hoy' : ''} ${d.d_fecha < estado.datos.hoy ? 'is-pasado' : ''}" data-estado="${esc(d.n_estado)}">
             <span class="emp-dia__nombre">${cap(p.semana.slice(0, 3))}<span class="emp-dia__fecha">${p.dia} ${p.mes.slice(0, 3)}</span></span>
-            <span class="emp-dia__estado">${esc(estadoTexto)}${nota ? `<small>${esc(nota)}</small>` : ''}</span>
+            <span class="emp-dia__estado">${esc(estadoTexto)}${esHoy ? '<span class="emp-dia__hoy">Hoy</span>' : ''}${nota ? `<small>${esc(nota)}</small>` : ''}</span>
             <span class="emp-dia__horas">${horas}</span>
         </li>`;
-    }).join('');
+    }).join(''));
 }
 
 // ── Faltas ──────────────────────────────────────────────────────
 
 function pintarFaltas() {
     const faltas = estado.datos.faltas || [];
-    $('faltas').innerHTML = faltas.length
+    pintarLista('faltas', faltas.length
         ? faltas.map((f) => `
-            <li class="emp-falta">
+            <li class="emp-falta" data-estado="${esc(f.n_tipo)}">
                 <span>
-                    <span class="emp-falta__tipo" data-tipo="${esc(f.n_tipo)}">${esc(ESTADOS[f.n_tipo] || f.n_tipo)}</span>
+                    <span class="emp-falta__tipo">${esc(ESTADOS[f.n_tipo] || f.n_tipo)}</span>
                     ${f.n_nota ? `<span class="emp-falta__nota">${esc(f.n_nota)}</span>` : ''}
                 </span>
                 <span class="emp-falta__fecha">${esc(cap(fechaLarga(f.d_fecha)))}</span>
             </li>`).join('')
-        : '<li><p class="emp-vacio">Sin faltas ni permisos. ¡Bien!</p></li>';
+        : '<li class="emp-falta emp-falta--ok"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Sin faltas ni permisos. ¡Bien!</li>');
 }
 
 // ── Eventos ─────────────────────────────────────────────────────
@@ -364,13 +484,18 @@ $('btnChecar').addEventListener('click', checar);
 
 $('listaTareas').addEventListener('click', (ev) => {
     const b = ev.target.closest('.emp-tarea');
-    if (b && !b.disabled) palomear(b);
+    if (b && !b.classList.contains('is-enviando')) palomear(b);
 });
 
 $('buscarProducto').addEventListener('input', () => {
     $('confirmar').hidden = true;
+    estado.elegido = null;
     pintarProductos();
 });
+$('buscarProducto').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') cerrarElegir();
+});
+$('btnCerrarElegir').addEventListener('click', () => cerrarElegir());
 $('listaProductos').addEventListener('click', (ev) => {
     const b = ev.target.closest('.emp-producto');
     if (b) elegir(b);
@@ -382,5 +507,9 @@ $('btnTomarProducto').addEventListener('click', tomar);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') cargar();
 });
+
+// El reloj se mueve con el minuto; el "llevas" con el.
+tic();
+setTimeout(() => { tic(); setInterval(tic, 60_000); }, (60 - new Date().getSeconds()) * 1000);
 
 cargar();

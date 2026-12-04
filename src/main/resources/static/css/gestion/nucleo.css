@@ -287,6 +287,147 @@
 /* ── Carga: atenuar sin mover el layout ──────────────────────── */
 [data-estado="cargando"] .cifra { opacity: .35; }
 
+/* ================================================================
+   Piezas compartidas por Gestion → Personal y la pantalla del
+   empleado (empleado.css). Viven aqui para que las dos se vean y
+   se muevan igual: mismos colores de estado, mismo aviso, misma
+   carga y la misma entrada.
+   ================================================================ */
+:root {
+    /* Estados del dia: iguales en el planner, la leyenda y el celular */
+    --est-trabaja:    #2E7D32;
+    --est-descansa:   #8A7060;
+    --est-falta:      #B3471B;
+    --est-permiso:    #34479E;
+    --est-vacaciones: #1F7A73;
+    --est-festivo:    #8E2A1B;
+}
+[data-estado="TRABAJA"]    { --c: var(--est-trabaja); }
+[data-estado="DESCANSA"]   { --c: var(--est-descansa); }
+[data-estado="FALTA"]      { --c: var(--est-falta); }
+[data-estado="PERMISO"]    { --c: var(--est-permiso); }
+[data-estado="VACACIONES"] { --c: var(--est-vacaciones); }
+[data-estado="FESTIVO"]    { --c: var(--est-festivo); }
+
+/* ── Aviso flotante ──────────────────────────────────────────────
+   Fijo abajo y al centro: nunca empuja lo que se esta por tocar.
+   Entra subiendo, sale bajando y una barra marca cuanto le queda. */
+.g-aviso {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: min(520px, calc(100vw - 28px));
+    margin: 0;
+    padding: 12px 16px 14px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: rgba(253,250,246,.96);
+    border: 1px solid rgba(46,125,50,.28);
+    color: #1F5E23;
+    font-size: var(--txt-base);
+    font-weight: 600;
+    box-shadow: 0 18px 40px -18px rgba(59,31,10,.55), var(--filo);
+    -webkit-backdrop-filter: var(--desenfoque-leve);
+    backdrop-filter: var(--desenfoque-leve);
+    transform: translate(-50%, 0);
+    animation: g-aviso-entra var(--medio) var(--rebote) both;
+}
+.g-aviso[hidden] { display: none; }
+.g-aviso > i { font-size: 1.15rem; line-height: 1; flex-shrink: 0; }
+.g-aviso::after {                          /* tiempo restante */
+    content: '';
+    position: absolute;
+    left: 0; bottom: 0;
+    height: 3px; width: 100%;
+    background: currentColor;
+    opacity: .28;
+    transform-origin: left;
+    animation: g-aviso-tiempo var(--aviso-ms, 4500ms) linear both;
+}
+.g-aviso.is-error {
+    border-color: rgba(179,71,27,.35);
+    color: #9A3F12;
+    background: rgba(255,246,240,.97);
+}
+.g-aviso.is-saliendo { animation: g-aviso-sale var(--veloz) var(--fluido) both; }
+@keyframes g-aviso-entra {
+    from { opacity: 0; transform: translate(-50%, 18px) scale(.96); }
+    to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes g-aviso-sale {
+    to { opacity: 0; transform: translate(-50%, 12px) scale(.98); }
+}
+@keyframes g-aviso-tiempo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* ── Entrada escalonada ──────────────────────────────────────────
+   Solo la primera vez que se pinta algo (la clase la pone el JS y
+   la quita al terminar), para que recargar datos no haga parpadear. */
+.g-entra { animation: g-entra var(--lento) var(--fluido) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes g-entra {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* Destello: lo que acaba de cambiar se ilumina un instante. */
+.g-destello { animation: g-destello 1.1s var(--fluido); }
+@keyframes g-destello {
+    0%   { box-shadow: 0 0 0 0 rgba(184,147,106,.0); }
+    20%  { box-shadow: 0 0 0 4px rgba(184,147,106,.55); }
+    100% { box-shadow: 0 0 0 10px rgba(184,147,106,0); }
+}
+
+/* ── Esqueleto de carga ──────────────────────────────────────────
+   Bloques con un brillo que cruza; ocupan el lugar del contenido
+   para que nada brinque cuando llegan los datos.                 */
+.g-esqueleto {
+    display: block;
+    border-radius: var(--radius-md);
+    background:
+        linear-gradient(100deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%) -150% 0 / 60% 100% no-repeat,
+        rgba(184,147,106,.14);
+    animation: g-brillo 1.3s ease-in-out infinite;
+}
+@keyframes g-brillo { to { background-position: 250% 0, 0 0; } }
+
+/* ── Dialogos ────────────────────────────────────────────────────
+   Entran con un poco de escala; en el celular suben desde abajo
+   como hoja. El cierre animado lo hace el JS (clase is-cerrando). */
+.g-dialogo[open] { animation: g-dialogo-entra var(--medio) var(--rebote) both; }
+.g-dialogo[open]::backdrop { animation: g-velo-entra var(--medio) var(--fluido) both; }
+.g-dialogo.is-cerrando { animation: g-dialogo-sale var(--veloz) var(--fluido) both; }
+.g-dialogo.is-cerrando::backdrop { animation: g-velo-sale var(--veloz) var(--fluido) both; }
+@keyframes g-dialogo-entra { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes g-dialogo-sale  { to   { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes g-velo-entra { from { opacity: 0; } }
+@keyframes g-velo-sale  { to   { opacity: 0; } }
+@media (max-width: 620px) {
+    .g-dialogo {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        margin: auto 0 0 !important;
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
+        padding-bottom: env(safe-area-inset-bottom) !important;
+        max-height: 92dvh;
+    }
+    .g-dialogo[open] { animation: g-hoja-entra var(--medio) var(--fluido) both; }
+    .g-dialogo.is-cerrando { animation: g-hoja-sale var(--veloz) var(--fluido) both; }
+    .g-dialogo::before {                   /* asa de la hoja */
+        content: '';
+        display: block;
+        width: 40px; height: 4px;
+        margin: 10px auto 0;
+        border-radius: 99px;
+        background: rgba(139,94,60,.3);
+    }
+    @keyframes g-hoja-entra { from { transform: translateY(100%); } }
+    @keyframes g-hoja-sale  { to   { transform: translateY(100%); } }
+}
+
 /* ── Accesibilidad ───────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

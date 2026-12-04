@@ -14,6 +14,7 @@
 // ================================================================
 
 import { HOY, sumarDias, fmt, aFecha } from './comun.js';
+import { crearAviso, cerrarDialogo, prepararDialogos, entrada, destellar, sinMovimiento } from './movimiento.js';
 
 const $ = (id) => document.getElementById(id);
 const API = '/admin/gestion/personal';
@@ -64,14 +65,25 @@ function fechaCorta(iso) {
     return `${dia} ${f.getDate()} ${mes}`;
 }
 
-let avisoTimer = null;
-function avisar(texto, esError = false) {
-    const el = $('aviso');
-    el.textContent = texto;
-    el.classList.toggle('is-error', esError);
-    el.hidden = false;
-    clearTimeout(avisoTimer);
-    avisoTimer = setTimeout(() => { el.hidden = true; }, esError ? 8000 : 4500);
+const avisar = crearAviso($('aviso'));
+
+/** Pinta una lista y, solo la primera vez, la hace entrar escalonada. */
+const yaPintado = new Set();
+function pintarEn(el, html) {
+    el.innerHTML = html;
+    if (!yaPintado.has(el.id)) { yaPintado.add(el.id); entrada(el); }
+}
+
+/** Corre fn con el boton en espera (sin doble clic). */
+async function conEspera(boton, fn) {
+    if (!boton) return fn();
+    if (boton.disabled) return undefined;
+    boton.disabled = true;
+    boton.classList.add('is-esperando');
+    try { return await fn(); } finally {
+        boton.disabled = false;
+        boton.classList.remove('is-esperando');
+    }
 }
 
 async function pedir(url, opciones = {}) {
@@ -97,8 +109,7 @@ function opcionesEmpleados(select, { todos = null } = {}) {
 
 // ── Dialogos ────────────────────────────────────────────────────
 
-document.querySelectorAll('.per-dialogo [data-cerrar]').forEach((b) =>
-    b.addEventListener('click', () => b.closest('dialog').close()));
+prepararDialogos('.per-dialogo');
 
 /** Abre el dialogo de confirmacion. Resuelve con { nota } o null. */
 function confirmar({ titulo, texto, boton = 'Confirmar', conNota = false }) {
@@ -115,7 +126,7 @@ function confirmar({ titulo, texto, boton = 'Confirmar', conNota = false }) {
             ev.preventDefault();
             const nota = $('dlgConfirmarNota').value.trim();
             if (conNota && !nota) { $('dlgConfirmarNota').focus(); return; }
-            limpiar(); dlg.close(); resolver({ nota });
+            limpiar(); cerrarDialogo(dlg); resolver({ nota });
         };
         const alCerrar = () => { limpiar(); resolver(null); };
         function limpiar() {
@@ -138,19 +149,63 @@ const CARGAS = {
     panelChecadas: () => cargarChecadas(),
 };
 
+const TABS = () => [...document.querySelectorAll('#pestanas [role="tab"]')];
+
 $('pestanas').addEventListener('click', (ev) => {
     const tab = ev.target.closest('[role="tab"]');
-    if (!tab) return;
+    if (!tab || tab.classList.contains('is-activo')) return;
     mostrarPestana(tab.dataset.panel);
 });
 
+// Flechas, Inicio y Fin mueven entre pestañas (patron de tablist).
+$('pestanas').addEventListener('keydown', (ev) => {
+    const tabs = TABS();
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = null;
+    if (ev.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    if (ev.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    if (ev.key === 'Home') j = 0;
+    if (ev.key === 'End') j = tabs.length - 1;
+    if (j === null) return;
+    ev.preventDefault();
+    tabs[j].focus();
+    mostrarPestana(tabs[j].dataset.panel);
+});
+
+/** Lleva la pildora bajo la pestaña activa y la deja a la vista. */
+function moverIndicador(animar = true) {
+    const tab = document.querySelector('#pestanas .is-activo');
+    const ind = $('tabIndicador');
+    if (!tab) return;
+    if (!animar) ind.style.transition = 'none';
+    ind.style.width = `${tab.offsetWidth}px`;
+    ind.style.transform = `translateX(${tab.offsetLeft}px)`;
+    if (!animar) { void ind.offsetWidth; ind.style.transition = ''; }
+    tab.scrollIntoView({ behavior: sinMovimiento() || !animar ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
+}
+window.addEventListener('resize', () => moverIndicador(false));
+document.fonts && document.fonts.ready.then(() => moverIndicador(false));
+
 function mostrarPestana(panel) {
-    document.querySelectorAll('#pestanas [role="tab"]').forEach((t) => {
+    TABS().forEach((t) => {
         const activo = t.dataset.panel === panel;
         t.classList.toggle('is-activo', activo);
         t.setAttribute('aria-selected', String(activo));
+        t.tabIndex = activo ? 0 : -1;
     });
-    Object.keys(CARGAS).forEach((id) => { $(id).hidden = id !== panel; });
+    moverIndicador(yaPintado.size > 0);
+    Object.keys(CARGAS).forEach((id) => {
+        const el = $(id);
+        const visible = id === panel;
+        if (visible && el.hidden) {
+            el.classList.remove('is-entrando');
+            void el.offsetWidth;
+            el.classList.add('is-entrando');
+            el.addEventListener('animationend', () => el.classList.remove('is-entrando'), { once: true });
+        }
+        el.hidden = !visible;
+    });
     const url = new URL(window.location.href);
     url.searchParams.set('ver', panel.replace('panel', '').toLowerCase());
     window.history.replaceState({}, '', url);
@@ -161,11 +216,15 @@ function mostrarPestana(panel) {
 // Semana
 // ════════════════════════════════════════════════════════════════
 
+let direccionSemana = null;          // 'va-adelante' | 'va-atras' al navegar
+let celdaPorDestellar = null;        // { id, fecha } tras guardar un dia
+
 async function cargarSemana() {
     try {
         est.semana = await pedir(`${API}/semana?fecha=${est.semanaFecha}`);
         est.empleados = est.semana.empleados || [];
         pintarSemana();
+        if (est.semana.lunes === est.lunesActual) contarSinChecar();
     } catch (e) {
         avisar(`No se pudo cargar la semana. ${e.message}`, true);
     }
@@ -200,7 +259,9 @@ function pintarSemana() {
         porPersona.get(d.id_usuario).push(d);
     });
 
-    $('plannerCuerpo').innerHTML = est.empleados.map((e) => {
+    const cuerpo = $('plannerCuerpo');
+    cuerpo.classList.remove('va-adelante', 'va-atras');
+    cuerpo.innerHTML = est.empleados.map((e) => {
         const filas = porPersona.get(e.id_usuario) || [];
         const base = e.n_dias_base
             ? String(e.n_dias_base).split(',').map((n) => DIAS_CORTOS[Number(n) - 1]).join(' ')
@@ -217,6 +278,50 @@ function pintarSemana() {
             ${filas.map(celda).join('')}
         </tr>`;
     }).join('');
+
+    if (direccionSemana && !sinMovimiento()) {
+        void cuerpo.offsetWidth;
+        cuerpo.classList.add(direccionSemana);
+    } else if (!yaPintado.has('plannerCuerpo')) {
+        yaPintado.add('plannerCuerpo');
+        entrada(cuerpo, 'tr');
+    }
+    direccionSemana = null;
+
+    // En pantalla angosta, la semana se abre con el dia de hoy a la vista.
+    const env = cuerpo.closest('.per-tabla-envoltura');
+    const colHoy = $('plannerCabeza').querySelector('.per-dia-cabeza.is-hoy');
+    if (env && env.scrollWidth > env.clientWidth) {
+        const fija = $('plannerCabeza').querySelector('th').offsetWidth;
+        env.scrollLeft = colHoy ? Math.max(0, colHoy.closest('th').offsetLeft - fija - 8) : 0;
+    }
+
+    if (celdaPorDestellar) {
+        const { id, fecha } = celdaPorDestellar;
+        destellar(cuerpo.querySelector(`.per-celda[data-id="${id}"][data-fecha="${fecha}"]`));
+        celdaPorDestellar = null;
+    }
+}
+
+/** Contador de la pestaña Semana: dias de esta semana sin checar. */
+function contarSinChecar() {
+    const n = (est.semana.dias || []).filter((d) =>
+        Number(d.f_sin_checar) === 1 && d.d_fecha < HOY).length;
+    ponerCuenta('cuentaSemana', n, false, `${n} día(s) sin checar esta semana`);
+}
+
+function ponerCuenta(id, n, neutra, titulo) {
+    const el = $(id);
+    el.hidden = !n;
+    if (!n) return;
+    if (el.textContent !== String(n)) {
+        el.textContent = n;
+        el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    }
+    el.classList.toggle('is-neutra', neutra);
+    el.title = titulo;
+    el.setAttribute('aria-label', titulo);
+    moverIndicador(false);
 }
 
 function celda(d) {
@@ -289,8 +394,9 @@ $('formDia').addEventListener('submit', async (ev) => {
             tipo,
             nota: $('dlgDiaNota').value,
         });
-        $('dlgDia').close();
+        cerrarDialogo($('dlgDia'));
         avisar(r.mensaje);
+        celdaPorDestellar = { id: Number(diaAbierto.id_usuario), fecha: diaAbierto.d_fecha };
         await cargarSemana();
     } catch (e) {
         avisar(e.message, true);
@@ -316,19 +422,19 @@ $('plannerCabeza').addEventListener('click', (ev) => {
 
 $('formFestivo').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    try {
+    await conEspera(ev.submitter, async () => { try {
         const r = await enviar(`${API}/festivo`, 'POST',
             { fecha: festivoAbierto, nombre: $('dlgFestivoNombre').value });
-        $('dlgFestivo').close();
+        cerrarDialogo($('dlgFestivo'));
         avisar(r.mensaje);
         await cargarSemana();
-    } catch (e) { avisar(e.message, true); }
+    } catch (e) { avisar(e.message, true); } });
 });
 
 $('dlgFestivoQuitar').addEventListener('click', async () => {
     try {
         const r = await enviar(`${API}/festivo/${festivoAbierto}`, 'DELETE');
-        $('dlgFestivo').close();
+        cerrarDialogo($('dlgFestivo'));
         avisar(r.mensaje);
         await cargarSemana();
     } catch (e) { avisar(e.message, true); }
@@ -353,18 +459,22 @@ function abrirBase(idUsuario) {
 $('formBase').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const dias = [...$('dlgBaseDias').querySelectorAll('input:checked')].map((c) => Number(c.value));
-    try {
+    await conEspera(ev.submitter, async () => { try {
         const r = await enviar(`${API}/horario-base/${baseAbierta}`, 'POST', { dias });
-        $('dlgBase').close();
+        cerrarDialogo($('dlgBase'));
         avisar(r.mensaje);
         await cargarSemana();
-    } catch (e) { avisar(e.message, true); }
+    } catch (e) { avisar(e.message, true); } });
 });
 
 // ── Navegacion de semanas ───────────────────────────────────────
-$('semanaAnterior').addEventListener('click', () => { est.semanaFecha = sumarDias(est.semanaFecha, -7); cargarSemana(); });
-$('semanaSiguiente').addEventListener('click', () => { est.semanaFecha = sumarDias(est.semanaFecha, 7); cargarSemana(); });
-$('semanaHoy').addEventListener('click', () => { est.semanaFecha = HOY; cargarSemana(); });
+$('semanaAnterior').addEventListener('click', () => { direccionSemana = 'va-atras'; est.semanaFecha = sumarDias(est.semanaFecha, -7); cargarSemana(); });
+$('semanaSiguiente').addEventListener('click', () => { direccionSemana = 'va-adelante'; est.semanaFecha = sumarDias(est.semanaFecha, 7); cargarSemana(); });
+$('semanaHoy').addEventListener('click', () => {
+    direccionSemana = lunesDe(est.semanaFecha) > est.lunesActual ? 'va-atras' : 'va-adelante';
+    est.semanaFecha = HOY;
+    cargarSemana();
+});
 
 // ════════════════════════════════════════════════════════════════
 // Tareas
@@ -505,7 +615,7 @@ function describirTarea(t) {
 }
 
 function pintarTareas() {
-    $('listaTareas').innerHTML = est.tareas.length
+    pintarEn($('listaTareas'), est.tareas.length
         ? est.tareas.map((t) => `
             <li class="per-item ${Number(t.f_vencida) === 1 ? 'is-anulado' : ''}">
                 <span class="per-item__texto">
@@ -515,10 +625,10 @@ function pintarTareas() {
                 </span>
                 <span class="per-item__acciones">
                     <button type="button" class="per-mini" data-editar="${Number(t.id_tarea)}" aria-label="Editar ${esc(t.n_titulo)}"><i class="bi bi-pencil"></i></button>
-                    <button type="button" class="per-mini" data-quitar="${Number(t.id_tarea)}" aria-label="Quitar ${esc(t.n_titulo)}"><i class="bi bi-trash3"></i></button>
+                    <button type="button" class="per-mini per-mini--peligro" data-quitar="${Number(t.id_tarea)}" aria-label="Quitar ${esc(t.n_titulo)}"><i class="bi bi-trash3"></i></button>
                 </span>
             </li>`).join('')
-        : '<li><p class="mensaje-vacio">No hay tareas. Agrega la primera con el formulario.</p></li>';
+        : '<li><p class="mensaje-vacio">No hay tareas. Agrega la primera con el formulario.</p></li>');
 }
 
 $('listaTareas').addEventListener('click', async (ev) => {
@@ -564,6 +674,10 @@ $('listaTareas').addEventListener('click', async (ev) => {
 });
 
 function pintarAvance(filas) {
+    if ($('avanceFecha').value === HOY) {
+        const pend = filas.filter((f) => Number(f.f_hecha) !== 1).length;
+        ponerCuenta('cuentaTareas', pend, true, `${pend} pendiente(s) hoy`);
+    }
     if (!filas.length) {
         $('avance').innerHTML = '<p class="mensaje-vacio">No hay tareas para ese día (o nadie trabaja).</p>';
         return;
@@ -573,11 +687,12 @@ function pintarAvance(filas) {
         if (!grupos.has(f.id_tarea)) grupos.set(f.id_tarea, { titulo: f.n_titulo, gente: [] });
         grupos.get(f.id_tarea).gente.push(f);
     });
-    $('avance').innerHTML = [...grupos.values()].map((g) => {
+    pintarEn($('avance'), [...grupos.values()].map((g) => {
         const hechas = g.gente.filter((p) => Number(p.f_hecha) === 1).length;
         return `
         <div class="per-avance-tarea">
             <p class="per-avance-tarea__titulo">${esc(g.titulo)} <span class="per-contador">${hechas} de ${g.gente.length}</span></p>
+            <div class="per-avance-barra" aria-hidden="true"><span style="--avance:${Math.round((hechas / g.gente.length) * 100)}%"></span></div>
             <div class="per-avance-gente">
                 ${g.gente.map((p) => `
                     <span class="per-persona-chip ${Number(p.f_hecha) === 1 ? 'is-hecha' : ''}">
@@ -586,7 +701,7 @@ function pintarAvance(filas) {
                     </span>`).join('')}
             </div>
         </div>`;
-    }).join('');
+    }).join(''));
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -625,7 +740,7 @@ async function cargarBitacoraProd(base = null) {
         const r = await pedir(`${API}/productos?desde=${desde}&hasta=${hasta}`);
         tomados = r.tomados || [];
     }
-    $('bitacoraProd').innerHTML = tomados.length
+    pintarEn($('bitacoraProd'), tomados.length
         ? tomados.map((t) => {
             const activo = Number(t.f_activo) === 1;
             return `
@@ -636,12 +751,12 @@ async function cargarBitacoraProd(base = null) {
                         activo ? '' : ` · anulado por ${esc(t.n_usuario_anula)}`}</span>
                 </span>
                 ${activo ? `<span class="per-item__acciones">
-                    <button type="button" class="per-mini" data-anular-toma="${Number(t.id_toma)}"
+                    <button type="button" class="per-mini per-mini--peligro" data-anular-toma="${Number(t.id_toma)}"
                             aria-label="Anular el ${esc(t.n_producto)} de ${esc(t.n_empleado)}"><i class="bi bi-x-lg"></i></button>
                 </span>` : ''}
             </li>`;
         }).join('')
-        : '<li><p class="mensaje-vacio">Nadie tomó su producto en esas fechas.</p></li>';
+        : '<li><p class="mensaje-vacio">Nadie tomó su producto en esas fechas.</p></li>');
 }
 
 ['prodDesde', 'prodHasta'].forEach((id) => $(id).addEventListener('change', () =>
@@ -676,6 +791,8 @@ function pintarCatalogo() {
     const noPermitidos = est.catalogo.filter((p) => permitido(p) === 0).length;
     $('prodContador').textContent = `${est.catalogo.length - noPermitidos} permitidos · ${noPermitidos} no`;
     $('prodPendiente').hidden = est.cambios.size === 0;
+    $('prodPendiente').textContent = est.cambios.size === 1 ? '1 cambio sin guardar' : `${est.cambios.size} cambios sin guardar`;
+    $('prodGuardar').closest('.per-botones--pegado').classList.toggle('is-pendiente', est.cambios.size > 0);
     $('prodGuardar').disabled = est.cambios.size === 0;
 
     $('listaProductos').innerHTML = lista.length
@@ -736,7 +853,11 @@ function pintarEstadoSemana() {
         $('estadoSemanaProd').innerHTML = '<li><p class="mensaje-vacio">Aún no hay empleados.</p></li>';
         return;
     }
-    $('estadoSemanaProd').innerHTML = est.empleados.map((e) => {
+    const tomaron = est.empleados.filter((e) =>
+        est.tomadosSemana.some((x) => Number(x.id_usuario) === Number(e.id_usuario))).length;
+    ponerCuenta('cuentaProducto', est.empleados.length ? `${tomaron}/${est.empleados.length}` : 0, true,
+        `${tomaron} de ${est.empleados.length} ya tomaron su producto esta semana`);
+    pintarEn($('estadoSemanaProd'), est.empleados.map((e) => {
         const t = est.tomadosSemana.find((x) => Number(x.id_usuario) === Number(e.id_usuario));
         return `
         <li class="per-item ${t ? '' : 'is-pendiente'}">
@@ -748,7 +869,7 @@ function pintarEstadoSemana() {
             </span>
             ${t ? '<span class="pastilla pastilla--ok">Tomado</span>' : '<span class="pastilla pastilla--curso">Disponible</span>'}
         </li>`;
-    }).join('');
+    }).join(''));
 }
 
 function pintarSelectProductos() {
@@ -817,7 +938,7 @@ async function cargarChecadas() {
 ['checDesde', 'checHasta', 'checPersona'].forEach((id) => $(id).addEventListener('change', cargarChecadas));
 
 function pintarChecadas(filas) {
-    $('listaChecadas').innerHTML = filas.length
+    pintarEn($('listaChecadas'), filas.length
         ? filas.map((c) => {
             const activa = Number(c.f_activo) === 1;
             const quien = c.n_origen === 'ADMIN' ? `${esc(c.n_usuario_registra)} (corrección)` : 'Desde su cuenta';
@@ -825,15 +946,15 @@ function pintarChecadas(filas) {
             <tr class="${activa ? '' : 'is-anulado'}">
                 <td>${esc(fechaCorta(c.d_dia))}</td>
                 <td>${esc(c.n_empleado)}</td>
-                <td>${c.n_tipo === 'ENTRADA' ? 'Entrada' : 'Salida'}</td>
+                <td><span class="per-tabla__tipo"><i class="bi ${c.n_tipo === 'ENTRADA' ? 'bi-box-arrow-in-right' : 'bi-box-arrow-right'}" aria-hidden="true"></i>${c.n_tipo === 'ENTRADA' ? 'Entrada' : 'Salida'}</span></td>
                 <td class="num">${esc(c.h_hora)}</td>
                 <td>${quien}${activa ? '' : `<br><small>Anuló ${esc(c.n_usuario_anula)}</small>`}</td>
                 <td>${esc(c.n_nota || '')}</td>
-                <td>${activa ? `<button type="button" class="per-mini" data-anular-checada="${Number(c.id_checada)}"
+                <td>${activa ? `<button type="button" class="per-mini per-mini--peligro" data-anular-checada="${Number(c.id_checada)}"
                         aria-label="Anular la ${c.n_tipo === 'ENTRADA' ? 'entrada' : 'salida'} de ${esc(c.n_empleado)}"><i class="bi bi-x-lg"></i></button>` : ''}</td>
             </tr>`;
         }).join('')
-        : '<tr><td colspan="7"><p class="mensaje-vacio">No hay checadas en esas fechas.</p></td></tr>';
+        : '<tr><td colspan="7"><p class="mensaje-vacio">No hay checadas en esas fechas.</p></td></tr>');
 }
 
 $('listaChecadas').addEventListener('click', async (ev) => {
@@ -870,22 +991,46 @@ $('formChecada').addEventListener('submit', async (ev) => {
     const nota = $('dlgChecadaNota').value.trim();
     if (!idUsuario) { avisar('Elige a la persona.', true); return; }
     if (!nota) { $('dlgChecadaNota').focus(); return; }
-    try {
+    await conEspera(ev.submitter, async () => { try {
         const r = await enviar(`${API}/checadas`, 'POST', {
             idUsuario,
             tipo: (document.querySelector('input[name="tipoChecada"]:checked') || {}).value,
             hora: $('dlgChecadaHora').value,
             nota,
         });
-        $('dlgChecada').close();
+        cerrarDialogo($('dlgChecada'));
         avisar(r.mensaje);
         await cargarChecadas();
-    } catch (e) { avisar(e.message, true); }
+    } catch (e) { avisar(e.message, true); } });
 });
+
+// ── Contadores de las pestañas ──────────────────────────────────
+// Se piden al entrar para que se vea de un vistazo que hay pendiente
+// sin abrir cada pestaña; despues cada pestaña los mantiene al dia.
+async function cargarCuentas(panel) {
+    try {
+        await asegurarEmpleados();
+        if (panel !== 'panelSemana' && est.semana && est.semana.lunes === est.lunesActual) contarSinChecar();
+        if (panel !== 'panelTareas') {
+            const r = await pedir(`${API}/tareas?fecha=${HOY}`);
+            const pend = (r.avance || []).filter((f) => Number(f.f_hecha) !== 1).length;
+            ponerCuenta('cuentaTareas', pend, true, `${pend} pendiente(s) hoy`);
+        }
+        if (panel !== 'panelProducto' && est.empleados.length) {
+            const b = await pedir(`${API}/productos`);
+            const tomaron = new Set((b.tomados || []).filter((t) => Number(t.f_activo) === 1).map((t) => Number(t.id_usuario)));
+            const n = est.empleados.filter((e) => tomaron.has(Number(e.id_usuario))).length;
+            ponerCuenta('cuentaProducto', `${n}/${est.empleados.length}`, true,
+                `${n} de ${est.empleados.length} ya tomaron su producto esta semana`);
+        }
+    } catch { /* los contadores son ayuda, no bloquean nada */ }
+}
 
 // ── Arranque ────────────────────────────────────────────────────
 {
     const ver = new URLSearchParams(window.location.search).get('ver');
     const panel = { tareas: 'panelTareas', producto: 'panelProducto', checadas: 'panelChecadas' }[ver] || 'panelSemana';
+    moverIndicador(false);
     mostrarPestana(panel);
+    cargarCuentas(panel);
 }
