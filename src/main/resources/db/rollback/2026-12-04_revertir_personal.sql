@@ -34,7 +34,7 @@ DROP TABLE IF EXISTS personal_dia;
 DROP TABLE IF EXISTS personal_horario_base;
 
 DELETE FROM sys_roles_usuario
-WHERE id_rol = 7 AND rol = 'EMPLEADO'
+WHERE id_rol = 7 AND rol = 'Empleado'
   AND NOT EXISTS (SELECT 1 FROM sys_user WHERE id_rol = 7);
 
 SELECT IF(EXISTS (SELECT 1 FROM sys_roles_usuario WHERE id_rol = 7),

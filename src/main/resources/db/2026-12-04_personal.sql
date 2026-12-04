@@ -37,10 +37,10 @@
 
 -- ── 1 · Rol ────────────────────────────────────────────────────
 INSERT IGNORE INTO sys_roles_usuario (id_rol, rol, description)
-VALUES (7, 'EMPLEADO', 'Personal: horario, tareas y producto de la semana');
+VALUES (7, 'Empleado', 'Personal: horario, tareas y producto de la semana');
 
 -- Si el 7 ya existia con otro nombre, avisa (no lo pisa).
-SELECT IF(rol = 'EMPLEADO', 'rol 7 = EMPLEADO',
+SELECT IF(rol = 'Empleado', 'rol 7 = EMPLEADO',
           CONCAT('OJO: el rol 7 ya existia como ', rol, '. Revisar antes de seguir.')) AS aviso
 FROM sys_roles_usuario WHERE id_rol = 7;
 
