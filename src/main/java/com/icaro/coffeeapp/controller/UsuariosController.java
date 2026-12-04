@@ -34,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
  * Reglas que antes no existian y que evitan dejar el sistema sin acceso:
  *  - nadie se puede borrar a si mismo ni quitarse el rol de administrador;
  *  - no se puede borrar ni degradar al ultimo administrador;
- *  - solo se aceptan los roles que el login sabe manejar (1 a 6).
+ *  - solo se aceptan los roles que el login sabe manejar (1 a 7).
  * Al borrar a alguien, o cambiarle rol, usuario o contrasena, sus sesiones
  * abiertas se cierran: antes seguia trabajando hasta que la sesion caducaba.
  * Todo exige la contrasena maestra vigente (ver AccesoModulo).
@@ -46,7 +46,7 @@ public class UsuariosController {
     static final String MODULO = "usuarios";
     static final int ROL_ADMIN = 1;
     /** Los roles que SecurityUser convierte en permisos; cualquier otro no puede entrar. */
-    static final Set<Integer> ROLES_VALIDOS = Set.of(1, 2, 3, 4, 5, 6);
+    static final Set<Integer> ROLES_VALIDOS = Set.of(1, 2, 3, 4, 5, 6, 7);
 
     private final ProcedimientosAlmacenados procedimientos;
     private final SessionRegistry sessionRegistry;

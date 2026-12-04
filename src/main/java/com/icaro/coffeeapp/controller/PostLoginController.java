@@ -39,6 +39,7 @@ public class PostLoginController {
         if (hasRole(authorities, "ROLE_OPERADOR_BEBIDAS_CALIENTES")) return "redirect:/bebcalientes/iniciobc";
         if (hasRole(authorities, "ROLE_OPERADOR_BEBIDAS_FRIAS"))     return "redirect:/bebfrias/iniciobf";
         if (hasRole(authorities, "ROLE_OPERADOR_FITNESS"))           return "redirect:/fitness/iniciofit";
+        if (hasRole(authorities, "ROLE_EMPLEADO"))                   return "redirect:/empleado/inicio";
 
         return "redirect:/login?error";
     }

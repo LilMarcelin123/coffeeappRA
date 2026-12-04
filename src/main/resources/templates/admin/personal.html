@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{admin/gestion/fragmentos :: cabeza('Personal — Módulo de Gestión', 'personal')}"></head>
+
+<body class="gestion-body" th:attr="data-hoy-negocio=${hoyNegocio}, data-tema=${tema}">
+
+<header th:replace="~{admin/gestion/fragmentos :: encabezado(
+            'bi-people',
+            'Personal',
+            'Horarios, tareas, checadas y el producto de la semana de cada quien.')}"></header>
+
+<main class="gestion-main">
+
+    <!-- ── Pestañas ───────────────────────────────────────── -->
+    <nav class="periodo vidrio per-nav" aria-label="Secciones de Personal">
+        <div class="periodo__chips" role="tablist" id="pestanas">
+            <button type="button" class="chip is-activo" role="tab" aria-selected="true"
+                    aria-controls="panelSemana" id="tabSemana" data-panel="panelSemana">
+                <span>Semana</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false"
+                    aria-controls="panelTareas" id="tabTareas" data-panel="panelTareas">
+                <span>Tareas</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false"
+                    aria-controls="panelProducto" id="tabProducto" data-panel="panelProducto">
+                <span>Producto gratis</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false"
+                    aria-controls="panelChecadas" id="tabChecadas" data-panel="panelChecadas">
+                <span>Checadas</span></button>
+        </div>
+        <a th:href="@{/admin/gestion}" class="volver">
+            <i class="bi bi-arrow-left"></i> <span>Volver al módulo</span>
+        </a>
+    </nav>
+
+    <p class="per-aviso" id="aviso" role="status" aria-live="polite" hidden></p>
+
+    <!-- ══ Semana ═════════════════════════════════════════════ -->
+    <section class="bloque vidrio per-panel" id="panelSemana" role="tabpanel" aria-labelledby="tabSemana">
+        <div class="bloque__cabecera per-cabecera">
+            <div>
+                <h2 class="bloque__titulo">Planner de la semana</h2>
+                <p class="bloque__bajada">
+                    Toca un día para marcar falta, permiso, vacaciones o un cambio de descanso.
+                    Toca la fecha de arriba para marcar un festivo.
+                </p>
+            </div>
+            <div class="per-semana-nav">
+                <button type="button" class="per-icono" id="semanaAnterior" aria-label="Semana anterior">
+                    <i class="bi bi-chevron-left"></i></button>
+                <span class="per-semana-rango" id="semanaRango">—</span>
+                <button type="button" class="per-icono" id="semanaSiguiente" aria-label="Semana siguiente">
+                    <i class="bi bi-chevron-right"></i></button>
+                <button type="button" class="per-boton per-boton--sec" id="semanaHoy">Esta semana</button>
+            </div>
+        </div>
+
+        <div class="per-leyenda" aria-hidden="true">
+            <span data-estado="TRABAJA">Trabaja</span>
+            <span data-estado="DESCANSA">Descansa</span>
+            <span data-estado="FALTA">Falta</span>
+            <span data-estado="PERMISO">Permiso</span>
+            <span data-estado="VACACIONES">Vacaciones</span>
+            <span data-estado="FESTIVO">Festivo</span>
+            <span class="per-leyenda__sin">No checó</span>
+        </div>
+
+        <div class="per-tabla-envoltura">
+            <table class="per-planner" id="planner">
+                <thead id="plannerCabeza"></thead>
+                <tbody id="plannerCuerpo"></tbody>
+            </table>
+        </div>
+        <p class="mensaje-vacio" id="plannerVacio" hidden>
+            Aún no hay empleados. Crea sus cuentas en
+            <a th:href="@{/admin/GestionUsuarios}">Usuarios</a> con el rol <b>Empleado</b>
+            y aparecerán aquí.
+        </p>
+    </section>
+
+    <!-- ══ Tareas ═════════════════════════════════════════════ -->
+    <section class="per-panel per-columnas" id="panelTareas" role="tabpanel" aria-labelledby="tabTareas" hidden>
+
+        <form class="bloque vidrio per-form" id="formTarea" novalidate>
+            <h2 class="bloque__titulo" id="formTareaTitulo">Nueva tarea</h2>
+            <input type="hidden" id="tareaId">
+
+            <label class="per-campo">
+                <span>Tarea</span>
+                <input type="text" id="tareaTitulo" maxlength="150" required placeholder="Ej. Limpiar la máquina de café">
+            </label>
+            <label class="per-campo">
+                <span>Detalle <small>(opcional)</small></span>
+                <input type="text" id="tareaDetalle" maxlength="400" placeholder="Cómo o con qué">
+            </label>
+            <label class="per-campo">
+                <span>Para quién</span>
+                <select id="tareaPara"></select>
+            </label>
+
+            <fieldset class="per-campo">
+                <legend>Se repite</legend>
+                <div class="per-segmento" id="tareaRepite">
+                    <label><input type="radio" name="repite" value="UNA_VEZ"><span>Una vez</span></label>
+                    <label><input type="radio" name="repite" value="DIARIA" checked><span>Diario</span></label>
+                    <label><input type="radio" name="repite" value="DIAS"><span>Días de la semana</span></label>
+                </div>
+            </fieldset>
+
+            <fieldset class="per-campo" id="tareaDiasCampo" hidden>
+                <legend>Qué días</legend>
+                <div class="per-dias" id="tareaDias"></div>
+            </fieldset>
+
+            <div class="per-fila">
+                <label class="per-campo">
+                    <span id="tareaDesdeTexto">Desde</span>
+                    <input type="date" id="tareaDesde" required>
+                </label>
+                <label class="per-campo" id="tareaVigenciaCampo">
+                    <span>Hasta cuándo</span>
+                    <select id="tareaVigencia">
+                        <option value="SIN">Sin fecha final</option>
+                        <option value="N">Por N días</option>
+                        <option value="HASTA">Hasta una fecha</option>
+                    </select>
+                </label>
+            </div>
+            <div class="per-fila">
+                <label class="per-campo" id="tareaNCampo" hidden>
+                    <span>Cuántos días</span>
+                    <input type="number" id="tareaN" min="1" max="365" value="7" inputmode="numeric">
+                </label>
+                <label class="per-campo" id="tareaHastaCampo" hidden>
+                    <span>Hasta</span>
+                    <input type="date" id="tareaHasta">
+                </label>
+            </div>
+            <p class="per-resumen" id="tareaResumen"></p>
+
+            <div class="per-botones">
+                <button type="button" class="per-boton per-boton--sec" id="tareaCancelar" hidden>Cancelar edición</button>
+                <button type="submit" class="per-boton" id="tareaGuardar">Agregar tarea</button>
+            </div>
+        </form>
+
+        <div class="per-pila">
+            <section class="bloque vidrio">
+                <div class="bloque__cabecera per-cabecera">
+                    <h2 class="bloque__titulo">Avance del día</h2>
+                    <input type="date" id="avanceFecha" class="per-fecha" aria-label="Día del avance">
+                </div>
+                <div id="avance"></div>
+            </section>
+
+            <section class="bloque vidrio">
+                <h2 class="bloque__titulo">Tareas activas</h2>
+                <ul class="per-lista" id="listaTareas"></ul>
+            </section>
+        </div>
+    </section>
+
+    <!-- ══ Producto gratis ════════════════════════════════════ -->
+    <section class="per-panel per-columnas" id="panelProducto" role="tabpanel" aria-labelledby="tabProducto" hidden>
+
+        <section class="bloque vidrio">
+            <div class="bloque__cabecera per-cabecera">
+                <div>
+                    <h2 class="bloque__titulo">Qué se puede tomar</h2>
+                    <p class="bloque__bajada">
+                        Todo viene permitido. Quita la palomita a lo que no se puede tomar gratis
+                        y guarda. Uno por persona a la semana (lunes a domingo).
+                    </p>
+                </div>
+            </div>
+
+            <div class="per-filtros">
+                <label class="per-buscar">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <span class="visually-hidden">Buscar producto</span>
+                    <input type="search" id="prodBuscar" placeholder="Buscar producto" autocomplete="off">
+                </label>
+                <label class="per-campo per-campo--linea">
+                    <span class="visually-hidden">Categoría</span>
+                    <select id="prodCategoria"><option value="">Todas las categorías</option></select>
+                </label>
+                <label class="per-check-linea">
+                    <input type="checkbox" id="prodSoloNo"> Solo los no permitidos
+                </label>
+            </div>
+
+            <div class="per-acciones-lista">
+                <button type="button" class="per-enlace" id="prodTodos">Permitir los que se ven</button>
+                <button type="button" class="per-enlace" id="prodNinguno">Quitar los que se ven</button>
+                <span class="per-contador" id="prodContador"></span>
+            </div>
+
+            <ul class="per-productos" id="listaProductos"></ul>
+
+            <div class="per-botones per-botones--pegado">
+                <span class="per-pendiente" id="prodPendiente" hidden>Hay cambios sin guardar</span>
+                <button type="button" class="per-boton" id="prodGuardar" disabled>Guardar</button>
+            </div>
+        </section>
+
+        <div class="per-pila">
+            <section class="bloque vidrio">
+                <div class="bloque__cabecera per-cabecera">
+                    <h2 class="bloque__titulo">Esta semana</h2>
+                    <span class="per-contador" id="semanaProdRango"></span>
+                </div>
+                <ul class="per-lista" id="estadoSemanaProd"></ul>
+            </section>
+
+            <section class="bloque vidrio">
+                <h2 class="bloque__titulo">Registrar por alguien</h2>
+                <p class="bloque__bajada">Para cuando alguien no trae su celular.</p>
+                <div class="per-fila">
+                    <label class="per-campo">
+                        <span>Persona</span>
+                        <select id="tomaPersona"></select>
+                    </label>
+                    <label class="per-campo">
+                        <span>Producto</span>
+                        <select id="tomaProducto"></select>
+                    </label>
+                </div>
+                <div class="per-botones">
+                    <button type="button" class="per-boton" id="tomaRegistrar">Registrar</button>
+                </div>
+            </section>
+
+            <section class="bloque vidrio">
+                <div class="bloque__cabecera per-cabecera">
+                    <h2 class="bloque__titulo">Bitácora</h2>
+                    <div class="per-rango">
+                        <input type="date" id="prodDesde" aria-label="Desde">
+                        <span>a</span>
+                        <input type="date" id="prodHasta" aria-label="Hasta">
+                    </div>
+                </div>
+                <ul class="per-lista" id="bitacoraProd"></ul>
+            </section>
+        </div>
+    </section>
+
+    <!-- ══ Checadas ═══════════════════════════════════════════ -->
+    <section class="bloque vidrio per-panel" id="panelChecadas" role="tabpanel" aria-labelledby="tabChecadas" hidden>
+        <div class="bloque__cabecera per-cabecera">
+            <div>
+                <h2 class="bloque__titulo">Checadas</h2>
+                <p class="bloque__bajada">
+                    Entradas y salidas tal como las marcó cada quien. Si alguien olvidó checar,
+                    agrégala; si se equivocó, anúlala. Las dos quedan con tu nombre y el motivo.
+                </p>
+            </div>
+            <button type="button" class="per-boton" id="checadaNueva">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar checada</button>
+        </div>
+
+        <div class="per-filtros">
+            <div class="per-rango">
+                <input type="date" id="checDesde" aria-label="Desde">
+                <span>a</span>
+                <input type="date" id="checHasta" aria-label="Hasta">
+            </div>
+            <label class="per-campo per-campo--linea">
+                <span class="visually-hidden">Persona</span>
+                <select id="checPersona"></select>
+            </label>
+        </div>
+
+        <div class="per-tabla-envoltura">
+            <table class="per-tabla">
+                <thead>
+                    <tr><th>Día</th><th>Persona</th><th>Movimiento</th><th>Hora</th><th>Quién la puso</th><th>Nota</th><th></th></tr>
+                </thead>
+                <tbody id="listaChecadas"></tbody>
+            </table>
+        </div>
+    </section>
+
+</main>
+
+<!-- ══ Diálogos ══════════════════════════════════════════════ -->
+
+<dialog class="per-dialogo" id="dlgDia" aria-labelledby="dlgDiaTitulo">
+    <form method="dialog" class="per-dialogo__cuerpo" id="formDia">
+        <h3 class="per-dialogo__titulo" id="dlgDiaTitulo">Día</h3>
+        <p class="per-dialogo__bajada" id="dlgDiaBajada"></p>
+        <fieldset class="per-campo">
+            <legend>Ese día</legend>
+            <div class="per-opciones" id="dlgDiaOpciones">
+                <label><input type="radio" name="tipoDia" value=""><span id="dlgDiaNormal">Horario normal</span></label>
+                <label><input type="radio" name="tipoDia" value="TRABAJA"><span>Trabaja (cambio)</span></label>
+                <label><input type="radio" name="tipoDia" value="DESCANSA"><span>Descansa (cambio)</span></label>
+                <label><input type="radio" name="tipoDia" value="FALTA"><span>Falta</span></label>
+                <label><input type="radio" name="tipoDia" value="PERMISO"><span>Permiso</span></label>
+                <label><input type="radio" name="tipoDia" value="VACACIONES"><span>Vacaciones</span></label>
+            </div>
+        </fieldset>
+        <label class="per-campo">
+            <span>Nota <small>(la ve la persona)</small></span>
+            <input type="text" id="dlgDiaNota" maxlength="200" placeholder="Ej. No avisó · Cita médica">
+        </label>
+        <div class="per-botones">
+            <button type="button" class="per-boton per-boton--sec" data-cerrar>Cancelar</button>
+            <button type="submit" class="per-boton" value="ok" id="dlgDiaGuardar">Guardar</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="per-dialogo" id="dlgFestivo" aria-labelledby="dlgFestivoTitulo">
+    <form method="dialog" class="per-dialogo__cuerpo" id="formFestivo">
+        <h3 class="per-dialogo__titulo" id="dlgFestivoTitulo">Festivo</h3>
+        <p class="per-dialogo__bajada" id="dlgFestivoBajada">Aplica a todo el personal.</p>
+        <label class="per-campo">
+            <span>Nombre</span>
+            <input type="text" id="dlgFestivoNombre" maxlength="100" placeholder="Ej. Navidad">
+        </label>
+        <div class="per-botones">
+            <button type="button" class="per-boton per-boton--peligro" id="dlgFestivoQuitar" hidden>Quitar festivo</button>
+            <button type="button" class="per-boton per-boton--sec" data-cerrar>Cancelar</button>
+            <button type="submit" class="per-boton" value="ok">Guardar</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="per-dialogo" id="dlgBase" aria-labelledby="dlgBaseTitulo">
+    <form method="dialog" class="per-dialogo__cuerpo" id="formBase">
+        <h3 class="per-dialogo__titulo" id="dlgBaseTitulo">Horario</h3>
+        <p class="per-dialogo__bajada">Los días que trabaja normalmente. Los cambios de un día concreto se marcan en el planner.</p>
+        <div class="per-dias per-dias--grande" id="dlgBaseDias"></div>
+        <div class="per-botones">
+            <button type="button" class="per-boton per-boton--sec" data-cerrar>Cancelar</button>
+            <button type="submit" class="per-boton" value="ok">Guardar horario</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="per-dialogo" id="dlgChecada" aria-labelledby="dlgChecadaTitulo">
+    <form method="dialog" class="per-dialogo__cuerpo" id="formChecada">
+        <h3 class="per-dialogo__titulo" id="dlgChecadaTitulo">Agregar checada</h3>
+        <label class="per-campo">
+            <span>Persona</span>
+            <select id="dlgChecadaPersona"></select>
+        </label>
+        <fieldset class="per-campo">
+            <legend>Movimiento</legend>
+            <div class="per-segmento">
+                <label><input type="radio" name="tipoChecada" value="ENTRADA" checked><span>Entrada</span></label>
+                <label><input type="radio" name="tipoChecada" value="SALIDA"><span>Salida</span></label>
+            </div>
+        </fieldset>
+        <label class="per-campo">
+            <span>Fecha y hora</span>
+            <input type="datetime-local" id="dlgChecadaHora">
+        </label>
+        <label class="per-campo">
+            <span>Motivo</span>
+            <input type="text" id="dlgChecadaNota" maxlength="200" placeholder="Ej. Olvidó checar">
+        </label>
+        <div class="per-botones">
+            <button type="button" class="per-boton per-boton--sec" data-cerrar>Cancelar</button>
+            <button type="submit" class="per-boton" value="ok">Agregar</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="per-dialogo" id="dlgConfirmar" aria-labelledby="dlgConfirmarTitulo">
+    <form method="dialog" class="per-dialogo__cuerpo" id="formConfirmar">
+        <h3 class="per-dialogo__titulo" id="dlgConfirmarTitulo">¿Seguro?</h3>
+        <p class="per-dialogo__bajada" id="dlgConfirmarTexto"></p>
+        <label class="per-campo" id="dlgConfirmarNotaCampo" hidden>
+            <span>Motivo</span>
+            <input type="text" id="dlgConfirmarNota" maxlength="200">
+        </label>
+        <div class="per-botones">
+            <button type="button" class="per-boton per-boton--sec" data-cerrar>Cancelar</button>
+            <button type="submit" class="per-boton per-boton--peligro" value="ok" id="dlgConfirmarOk">Confirmar</button>
+        </div>
+    </form>
+</dialog>
+
+<footer th:replace="~{admin/gestion/fragmentos :: pie}"></footer>
+
+<script type="module" th:src="@{/js/Gestion/personal.js}"></script>
+</body>
+</html>

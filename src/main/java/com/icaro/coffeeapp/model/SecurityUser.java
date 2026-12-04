@@ -26,6 +26,7 @@ public class SecurityUser implements UserDetails {
             case 4 -> roleName = "ROLE_OPERADOR_BEBIDAS_CALIENTES";
             case 5 -> roleName = "ROLE_OPERADOR_BEBIDAS_FRIAS";
             case 6 -> roleName = "ROLE_OPERADOR_FITNESS";
+            case 7 -> roleName = "ROLE_EMPLEADO";
             default -> roleName = "ROLE_USER";
         }
         return Collections.singletonList(new SimpleGrantedAuthority(roleName));
@@ -38,4 +39,6 @@ public class SecurityUser implements UserDetails {
     @Override public boolean isCredentialsNonExpired() { return true; }
     @Override public boolean isEnabled()               { return true; }
     public int getIdRol()                              { return user.getId_rol(); }
+    /** id de sys_user: con el, el empleado solo ve y toca lo suyo. */
+    public Integer getIdUsuario()                      { return user.getId(); }
 }

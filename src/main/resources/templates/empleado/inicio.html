@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!--
+  empleado/inicio.html
+  La pantalla de cada empleado (rol 7). Pensada para el celular:
+  checar, ver las tareas de hoy, tomar el producto de la semana,
+  ver la semana y las faltas. Todo sale de /empleado/datos.
+-->
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#5C3317">
+    <title>Mi turno — Rincón Arboledas</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/empleado.css}">
+</head>
+
+<body class="emp" th:attr="data-hoy-negocio=${hoyNegocio}">
+
+<header class="emp-cabeza">
+    <div class="emp-cabeza__marca">
+        <img th:src="@{/img/arboledasLogo.jpg}" alt="" class="emp-cabeza__logo">
+        <div>
+            <p class="emp-cabeza__saludo">Hola, <span th:text="${nombreUsuario}">Daniela</span></p>
+            <p class="emp-cabeza__fecha" id="fechaHoy">&nbsp;</p>
+        </div>
+    </div>
+    <form th:action="@{/logout}" method="post">
+        <button type="submit" class="emp-salir">
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Salir
+        </button>
+    </form>
+</header>
+
+<main class="emp-main" id="principal" data-estado="cargando">
+
+    <p class="emp-aviso" id="aviso" role="status" aria-live="polite" hidden></p>
+
+    <!-- ── Hoy y checada ─────────────────────────────────── -->
+    <section class="emp-hoy" aria-labelledby="tituloHoy">
+        <p class="emp-hoy__estado" id="estadoHoy">Cargando…</p>
+        <h1 class="emp-hoy__titulo" id="tituloHoy">Tu turno de hoy</h1>
+
+        <button type="button" class="emp-checar" id="btnChecar" disabled>
+            <i class="bi bi-fingerprint" aria-hidden="true"></i>
+            <span id="btnChecarTexto">Checar entrada</span>
+        </button>
+
+        <ol class="emp-checadas" id="checadasHoy" aria-label="Tus checadas de hoy"></ol>
+    </section>
+
+    <!-- ── Tareas de hoy ─────────────────────────────────── -->
+    <section class="emp-bloque" aria-labelledby="tituloTareas">
+        <div class="emp-bloque__cabeza">
+            <h2 class="emp-bloque__titulo" id="tituloTareas">Tareas de hoy</h2>
+            <span class="emp-contador" id="contadorTareas"></span>
+        </div>
+        <ul class="emp-tareas" id="listaTareas"></ul>
+    </section>
+
+    <!-- ── Producto de la semana ─────────────────────────── -->
+    <section class="emp-bloque" aria-labelledby="tituloProducto">
+        <div class="emp-bloque__cabeza">
+            <h2 class="emp-bloque__titulo" id="tituloProducto">Tu producto de la semana</h2>
+        </div>
+
+        <div class="emp-ficha" id="ficha">
+            <div class="emp-ficha__agujeros" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="emp-ficha__cuerpo" id="fichaCuerpo"></div>
+        </div>
+
+        <!-- Elegir: buscador y confirmacion -->
+        <div class="emp-elegir" id="elegir" hidden>
+            <label class="emp-buscar">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Buscar producto</span>
+                <input type="search" id="buscarProducto" placeholder="Busca tu producto"
+                       autocomplete="off" enterkeyhint="search">
+            </label>
+            <ul class="emp-productos" id="listaProductos" aria-label="Productos que puedes tomar"></ul>
+
+            <div class="emp-confirmar" id="confirmar" hidden>
+                <p class="emp-confirmar__texto" id="confirmarTexto"></p>
+                <p class="emp-confirmar__nota">Es uno por semana. Ya no se puede cambiar.</p>
+                <div class="emp-confirmar__botones">
+                    <button type="button" class="emp-boton emp-boton--sec" id="btnCancelarProducto">Elegir otro</button>
+                    <button type="button" class="emp-boton" id="btnTomarProducto">Tomarlo</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ── Semana ────────────────────────────────────────── -->
+    <section class="emp-bloque" aria-labelledby="tituloSemana">
+        <div class="emp-bloque__cabeza">
+            <h2 class="emp-bloque__titulo" id="tituloSemana">Tu semana</h2>
+            <span class="emp-contador" id="rangoSemana"></span>
+        </div>
+        <ol class="emp-semana" id="semana"></ol>
+    </section>
+
+    <!-- ── Faltas ────────────────────────────────────────── -->
+    <section class="emp-bloque" aria-labelledby="tituloFaltas">
+        <div class="emp-bloque__cabeza">
+            <h2 class="emp-bloque__titulo" id="tituloFaltas">Faltas y permisos</h2>
+            <span class="emp-contador">últimas 8 semanas</span>
+        </div>
+        <ul class="emp-faltas" id="faltas"></ul>
+    </section>
+
+</main>
+
+<footer class="footer-custom">
+    <div class="footer-inner">
+        <span>&copy; 2026 · Rincón Arboledas</span>
+        <div class="footer-powered">
+            <span>Powered by</span>
+            <img th:src="@{/img/isotipo_icarix.jpg}" alt="ICARIX" class="footer-icarix-logo">
+            <span class="footer-icarix-name">ICARIX</span>
+        </div>
+    </div>
+</footer>
+
+<script type="module" th:src="@{/js/Empleado/inicio.js}"></script>
+</body>
+</html>

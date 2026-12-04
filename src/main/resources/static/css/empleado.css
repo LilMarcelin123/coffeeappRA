@@ -1,0 +1,446 @@
+/* ================================================================
+   empleado.css — Pantalla del empleado (rol 7)
+   El Rincón en las Arboledas
+
+   Se usa en el celular, de pie y con prisa: botones grandes, una
+   sola columna, lo urgente arriba (checar), lo de consulta abajo.
+   La paleta y las fuentes salen de style.css. Lo unico con
+   personalidad propia es la ficha del producto de la semana: un
+   boleto perforado que se sella al tomarlo.
+   ================================================================ */
+
+.emp {
+    --tinta:       #8E2A1B;              /* sello de la ficha */
+    --ok:          #2E7D32;
+    --alerta:      #A34E17;
+    --borde:       rgba(184,147,106,.32);
+    --tarjeta:     rgba(255,255,255,.78);
+}
+
+.visually-hidden {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0);
+    white-space: nowrap; border: 0;
+}
+
+/* ── Cabeza ──────────────────────────────────────────────────── */
+.emp-cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+    background: linear-gradient(150deg, var(--cafe-dark), var(--cafe-ink));
+    color: #fff;
+    box-shadow: 0 10px 30px -18px rgba(59,31,10,.9);
+}
+.emp-cabeza__marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.emp-cabeza__logo {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid rgba(255,255,255,.55);
+    flex-shrink: 0;
+}
+.emp-cabeza__saludo {
+    margin: 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.emp-cabeza__fecha {
+    margin: 2px 0 0;
+    font-size: .78rem;
+    color: rgba(255,255,255,.75);
+}
+.emp-salir {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(255,255,255,.4);
+    background: rgba(255,255,255,.1);
+    color: #fff;
+    font: 600 .82rem 'Poppins', sans-serif;
+    cursor: pointer;
+}
+.emp-salir:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* ── Contenedor ──────────────────────────────────────────────── */
+.emp-main {
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 18px 16px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    flex: 1;
+}
+
+/* Toast fijo abajo: no mueve lo que se esta por tocar. */
+.emp-aviso {
+    position: fixed;
+    left: 16px; right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 50;
+    max-width: 528px;
+    margin: 0 auto;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    font-size: .92rem;
+    font-weight: 600;
+    box-shadow: 0 18px 40px -16px rgba(59,31,10,.6);
+    background: rgba(240,248,240,.97);
+    border: 1px solid rgba(46,125,50,.3);
+    color: var(--ok);
+}
+.emp-aviso.is-error {
+    background: rgba(253,240,232,.98);
+    border-color: rgba(163,78,23,.35);
+    color: var(--alerta);
+}
+
+/* ── Hoy ─────────────────────────────────────────────────────── */
+.emp-hoy {
+    padding: 20px 18px 18px;
+    border-radius: var(--radius-xl);
+    background: var(--tarjeta);
+    border: 1px solid rgba(255,255,255,.8);
+    box-shadow: var(--shadow-card);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+}
+.emp-hoy__estado {
+    display: inline-block;
+    margin: 0 0 6px;
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    background: rgba(184,147,106,.16);
+    color: var(--cafe-deep);
+}
+.emp-hoy__estado[data-estado="TRABAJA"]    { background: rgba(46,125,50,.12);  color: var(--ok); }
+.emp-hoy__estado[data-estado="FALTA"]      { background: rgba(163,78,23,.12);  color: var(--alerta); }
+.emp-hoy__estado[data-estado="FESTIVO"]    { background: rgba(142,42,27,.1);   color: var(--tinta); }
+.emp-hoy__titulo {
+    margin: 0 0 16px;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.45rem;
+    color: var(--cafe-ink);
+}
+
+.emp-checar {
+    width: 100%;
+    min-height: 64px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(150deg, var(--cafe-dark), var(--cafe-deep));
+    color: #fff;
+    font: 700 1.1rem 'Poppins', sans-serif;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 14px 28px -14px rgba(92,51,23,.9);
+    cursor: pointer;
+    transition: transform var(--dur) var(--ease-spring), opacity var(--dur);
+}
+.emp-checar i { font-size: 1.5rem; }
+.emp-checar:active { transform: scale(.98); }
+.emp-checar:disabled { opacity: .5; cursor: wait; }
+.emp-checar:focus-visible { outline: 3px solid var(--cafe-mid); outline-offset: 3px; }
+.emp-checar[data-tipo="SALIDA"] {
+    background: #fff;
+    color: var(--cafe-deep);
+    border: 2px solid var(--cafe-dark);
+    box-shadow: none;
+}
+
+.emp-checadas {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.emp-checadas li {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--borde);
+    background: rgba(255,255,255,.7);
+    font-size: .8rem;
+    color: var(--cafe-deep);
+    font-variant-numeric: tabular-nums;
+}
+.emp-checadas b { font-weight: 700; }
+
+/* ── Bloques ─────────────────────────────────────────────────── */
+.emp-bloque {
+    padding: 18px;
+    border-radius: var(--radius-xl);
+    background: var(--tarjeta);
+    border: 1px solid rgba(255,255,255,.8);
+    box-shadow: var(--shadow-card);
+}
+.emp-bloque__cabeza {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.emp-bloque__titulo {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--cafe-ink);
+}
+.emp-contador { font-size: .76rem; color: var(--text-muted); white-space: nowrap; }
+.emp-vacio { margin: 0; padding: 6px 0; font-size: .86rem; color: var(--text-muted); }
+
+/* ── Tareas ──────────────────────────────────────────────────── */
+.emp-tareas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.emp-tarea {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--borde);
+    background: #fff;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--dur), border-color var(--dur);
+}
+.emp-tarea:focus-visible { outline: 3px solid var(--cafe-mid); outline-offset: 2px; }
+.emp-tarea__caja {
+    flex-shrink: 0;
+    width: 26px; height: 26px;
+    margin-top: 1px;
+    border-radius: 8px;
+    border: 2px solid var(--cafe-mid);
+    display: grid; place-items: center;
+    color: transparent;
+    transition: background var(--dur), border-color var(--dur), color var(--dur);
+}
+.emp-tarea__texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.emp-tarea__titulo { font-size: .95rem; font-weight: 600; color: var(--text-primary); }
+.emp-tarea__detalle { font-size: .8rem; color: var(--text-muted); }
+.emp-tarea__hecha  { font-size: .74rem; color: var(--ok); font-weight: 600; }
+.emp-tarea[aria-pressed="true"] { background: rgba(46,125,50,.06); border-color: rgba(46,125,50,.3); }
+.emp-tarea[aria-pressed="true"] .emp-tarea__caja { background: var(--ok); border-color: var(--ok); color: #fff; }
+.emp-tarea[aria-pressed="true"] .emp-tarea__titulo { text-decoration: line-through; color: var(--text-muted); }
+.emp-tarea[disabled] { opacity: .6; cursor: wait; }
+
+/* ── Ficha del producto de la semana ─────────────────────────────
+   Un boleto: borde perforado a la izquierda y, cuando se toma, un
+   sello de tinta. Es el unico adorno de la pantalla.            */
+.emp-ficha {
+    position: relative;
+    display: flex;
+    border-radius: 16px;
+    background:
+        repeating-linear-gradient(0deg, transparent 0 22px, rgba(139,94,60,.06) 22px 23px),
+        #FFF9EF;
+    border: 1px dashed rgba(139,94,60,.45);
+    overflow: hidden;
+}
+.emp-ficha__agujeros {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    padding: 10px 0;
+    width: 30px;
+    border-right: 2px dashed rgba(139,94,60,.35);
+    flex-shrink: 0;
+}
+.emp-ficha__agujeros i {
+    display: block;
+    width: 10px; height: 10px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: var(--crema-2);
+    box-shadow: inset 0 1px 2px rgba(59,31,10,.25);
+}
+.emp-ficha__cuerpo {
+    position: relative;
+    flex: 1;
+    min-height: 120px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+}
+.emp-ficha__rotulo {
+    margin: 0;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--cafe-dark);
+}
+.emp-ficha__producto {
+    margin: 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.35rem;
+    line-height: 1.2;
+    color: var(--cafe-ink);
+}
+.emp-ficha__cuando { margin: 0; font-size: .82rem; color: var(--text-muted); }
+/* Con sello, el texto le deja lugar a la derecha. */
+.emp-ficha.is-tomado .emp-ficha__producto,
+.emp-ficha.is-tomado .emp-ficha__cuando { padding-right: 96px; }
+.emp-ficha__sello {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    padding: 6px 10px;
+    border: 3px double var(--tinta);
+    border-radius: 8px;
+    color: var(--tinta);
+    font: 800 1rem 'Poppins', sans-serif;
+    letter-spacing: .12em;
+    transform: translateY(-50%) rotate(-12deg);
+    opacity: .85;
+    mix-blend-mode: multiply;
+}
+.emp-ficha.is-recien .emp-ficha__sello { animation: sellar .5s var(--ease-spring) both; }
+@keyframes sellar {
+    0%   { transform: translateY(-50%) rotate(-12deg) scale(2.2); opacity: 0; }
+    100% { transform: translateY(-50%) rotate(-12deg) scale(1);   opacity: .85; }
+}
+
+.emp-boton {
+    min-height: 48px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: linear-gradient(150deg, var(--cafe-dark), var(--cafe-deep));
+    color: #fff;
+    font: 700 .95rem 'Poppins', sans-serif;
+    cursor: pointer;
+}
+.emp-boton--sec {
+    background: #fff;
+    color: var(--cafe-deep);
+    border: 1px solid var(--borde);
+}
+.emp-boton:disabled { opacity: .55; cursor: wait; }
+.emp-boton:focus-visible { outline: 3px solid var(--cafe-mid); outline-offset: 2px; }
+
+/* ── Elegir producto ─────────────────────────────────────────── */
+.emp-elegir { margin-top: 14px; }
+.emp-buscar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px;
+    min-height: 48px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--borde);
+    background: #fff;
+    color: var(--text-muted);
+}
+.emp-buscar:focus-within { outline: 3px solid var(--cafe-mid); outline-offset: 1px; }
+.emp-buscar input {
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: none;
+    font: 500 1rem 'Poppins', sans-serif;     /* 16px: iOS no hace zoom */
+    color: var(--text-primary);
+    min-width: 0;
+}
+.emp-productos {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--borde);
+    background: #fff;
+}
+.emp-productos li + li { border-top: 1px solid rgba(184,147,106,.18); }
+.emp-producto {
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 14px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+}
+.emp-producto:hover, .emp-producto:focus-visible { background: rgba(212,184,150,.18); outline: none; }
+.emp-producto__nombre { font-size: .95rem; font-weight: 600; color: var(--text-primary); }
+.emp-producto__cat    { font-size: .74rem; color: var(--text-muted); }
+.emp-productos .emp-vacio { padding: 14px; }
+
+.emp-confirmar {
+    margin-top: 12px;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: rgba(212,184,150,.16);
+    border: 1px solid var(--borde);
+}
+.emp-confirmar__texto { margin: 0; font-weight: 600; color: var(--cafe-ink); }
+.emp-confirmar__nota  { margin: 4px 0 12px; font-size: .8rem; color: var(--text-muted); }
+.emp-confirmar__botones { display: flex; gap: 10px; }
+.emp-confirmar__botones .emp-boton { flex: 1; }
+
+/* ── Semana ──────────────────────────────────────────────────── */
+.emp-semana { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.emp-dia {
+    display: grid;
+    grid-template-columns: 74px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(255,255,255,.6);
+    border: 1px solid transparent;
+}
+.emp-dia.is-hoy { border-color: var(--cafe-mid); background: #fff; }
+.emp-dia__nombre { font-size: .86rem; font-weight: 700; color: var(--cafe-ink); }
+.emp-dia__fecha  { display: block; font-size: .72rem; font-weight: 500; color: var(--text-muted); }
+.emp-dia__estado { font-size: .84rem; color: var(--text-primary); }
+.emp-dia__estado small { display: block; font-size: .72rem; color: var(--text-muted); }
+.emp-dia__horas  { font-size: .78rem; color: var(--cafe-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.emp-dia[data-estado="DESCANSA"] .emp-dia__estado { color: var(--text-muted); }
+.emp-dia[data-estado="FALTA"]    .emp-dia__estado { color: var(--alerta); font-weight: 600; }
+.emp-dia[data-estado="FESTIVO"]  .emp-dia__estado { color: var(--tinta); font-weight: 600; }
+.emp-dia[data-estado="TRABAJA"]  .emp-dia__estado { font-weight: 600; }
+
+/* ── Faltas ──────────────────────────────────────────────────── */
+.emp-faltas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.emp-falta {
+    display: flex; justify-content: space-between; gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(255,255,255,.6);
+    font-size: .86rem;
+}
+.emp-falta__tipo { font-weight: 700; }
+.emp-falta__tipo[data-tipo="FALTA"] { color: var(--alerta); }
+.emp-falta__nota { display: block; font-size: .76rem; color: var(--text-muted); }
+.emp-falta__fecha { color: var(--text-muted); white-space: nowrap; }
+
+/* ── Carga ───────────────────────────────────────────────────── */
+.emp-main[data-estado="cargando"] .emp-bloque { opacity: .55; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

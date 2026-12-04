@@ -48,6 +48,23 @@ public class SecurityConfig {
                 .requestMatchers("/bebfrias/**").hasRole("OPERADOR_BEBIDAS_FRIAS")
                 .requestMatchers("/fitness/**").hasRole("OPERADOR_FITNESS")
 
+                // Cuenta personal del empleado: solo su horario, tareas,
+                // checadas y producto de la semana.
+                .requestMatchers("/empleado/**").hasRole("EMPLEADO")
+
+                // Las dos unicas rutas fuera de un prefijo con rol. Antes
+                // bastaba con tener sesion; con el rol Empleado eso dejaria
+                // abrir ordenes o mover estados de cocina desde su cuenta.
+                .requestMatchers("/procesoInicialOrden").hasRole("ADMINISTRADOR")
+                .requestMatchers("/orden/item/estado").hasAnyRole(
+                    "ADMINISTRADOR",
+                    "OPERADOR_SALADOS",
+                    "OPERADOR_CREPAS_WAFFLES",
+                    "OPERADOR_BEBIDAS_CALIENTES",
+                    "OPERADOR_BEBIDAS_FRIAS",
+                    "OPERADOR_FITNESS"
+                )
+
                 .requestMatchers("/operador/**").hasAnyRole(
                     "OPERADOR_SALADOS",
                     "OPERADOR_CREPAS_WAFFLES",
